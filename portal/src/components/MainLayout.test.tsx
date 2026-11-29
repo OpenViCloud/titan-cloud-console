@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,6 +8,8 @@ import { THEME_STORAGE_KEY } from '@/lib/theme'
 import { LANG_STORAGE_KEY } from '@/i18n/lang'
 import { LanguageProvider } from '@/i18n/LanguageProvider'
 import { MainLayout } from './MainLayout'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 
 vi.mock('react-oidc-context', () => ({
   useAuth: vi.fn(() => ({ removeUser: vi.fn(), signinRedirect: vi.fn(), signoutRedirect: vi.fn(), isAuthenticated: true, isLoading: false })),
@@ -93,6 +95,17 @@ describe('MainLayout', () => {
       ['SSH keys', '/ssh-keys'],
       ['API tokens', '/api-tokens'],
     ])
+  })
+
+  it('shows Functions and Function secrets only where the platform has a function cluster', async () => {
+    server.use(http.get('*/v1/function-clusters', () => HttpResponse.json([{ id: 'fn-dev', name: 'Function dev' }])))
+    renderLayout('/functions/f1')
+    const nav = mainNav()
+    await waitFor(() => expect(within(nav).getByRole('link', { name: 'Functions' })).toHaveAttribute('href', '/functions'))
+    expect(within(nav).getByRole('link', { name: 'Function secrets' })).toHaveAttribute('href', '/function-secrets')
+    expect(within(nav).getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Infrastructure', 'Functions', 'Billing', 'Account'])
+    expect(screen.getByRole('link', { name: 'Functions', current: false })).toBeInTheDocument()
+    expect(screen.getByText('Function details')).toBeInTheDocument()
   })
 
   it('marks the current page, and only that page', () => {

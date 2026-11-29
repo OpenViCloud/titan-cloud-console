@@ -1,0 +1,348 @@
+import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  useCreateFunction, useDeployFunction, useFunctionClusters, useFunctionRuntimes, useUploadFunctionVersion,
+} from '@/hooks/useFunctions'
+import { useFunctionSecrets } from '@/hooks/useFunctionSecrets'
+import {
+  EMPTY_DRAFT, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
+} from '@/lib/functionConfig'
+import { functionErrorText } from '@/lib/functionErrors'
+import { useFormat, useT } from '@/i18n/LanguageContext'
+import type { Messages } from '@/i18n/en'
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+const NAME_MAX = 100
+
+const fieldClass = 'text-[13px] font-medium text-soft-foreground'
+const selectClass =
+  'h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-40'
+
+function problemText(problem: ConfigProblem, t: Messages): string {
+  switch (problem.kind) {
+    case 'runtimeRequired': return t.functionForm.runtimeRequired
+    case 'handlerRequired': return t.functionForm.handlerRequired
+    case 'handlerInvalid': return t.functionForm.handlerInvalid
+    case 'timeoutInvalid': return t.functionForm.timeoutInvalid
+    case 'envNameInvalid': return t.functionForm.envNameInvalid(problem.name)
+    case 'envNameReserved': return t.functionForm.envNameReserved(problem.name)
+    case 'envNameDuplicate': return t.functionForm.envNameDuplicate(problem.name)
+    case 'secretIncomplete': return t.functionForm.secretIncomplete
+    case 'scheduleInvalid': return t.functionForm.scheduleInvalid
+  }
+}
+
+type Step = 'idle' | 'create' | 'upload' | 'deploy'
+
+interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  // Absent: create a function, then upload and deploy its first version. Present: a new version of that function.
+  target?: { functionId: string }
+  // The draft the form starts from (a new version starts from the latest one).
+  initial?: ConfigDraft
+  onDone?: (functionId: string) => void
+}
+
+/**
+ * One submission is up to three requests: create (new function only), upload, deploy. A function created before a
+ * later step failed is kept, and the next submission goes on from it instead of creating a second one.
+ */
+export function FunctionUploadModal({ open, onOpenChange, target, initial, onDone }: Props) {
+  const t = useT()
+  const f = useFormat()
+  const { data: clusters = [] } = useFunctionClusters()
+  const { data: runtimes = [] } = useFunctionRuntimes()
+  const { data: secrets = [] } = useFunctionSecrets()
+  const createFunction = useCreateFunction()
+  const upload = useUploadFunctionVersion()
+  const deploy = useDeployFunction()
+
+  const [name, setName] = useState('')
+  const [draft, setDraft] = useState<ConfigDraft>(initial ?? EMPTY_DRAFT)
+  const [code, setCode] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [step, setStep] = useState<Step>('idle')
+  // The function this submission created, kept when a later step failed.
+  const [createdId, setCreatedId] = useState<string | null>(null)
+
+  const working = step !== 'idle'
+  const creating = target === undefined
+  // MVP: one function cluster (titan-ops features/ovc-function/design.md#function-cluster-ops), so it is not a choice.
+  const clusterId = clusters.length > 0 ? clusters[0].id : ''
+
+  function set<K extends keyof ConfigDraft>(key: K, value: ConfigDraft[K]) {
+    setDraft(d => ({ ...d, [key]: value }))
+  }
+
+  function close() {
+    setName('')
+    setDraft(initial ?? EMPTY_DRAFT)
+    setCode(null)
+    setError('')
+    setStep('idle')
+    setCreatedId(null)
+    onOpenChange(false)
+  }
+
+  function localProblem(): string | null {
+    if (creating && createdId === null) {
+      const trimmed = name.trim()
+      if (trimmed === '') return t.functionForm.nameRequired
+      if (trimmed.length > NAME_MAX || !NAME.test(trimmed)) return t.functionForm.nameInvalid
+    }
+    const problem = firstProblem(draft)
+    if (problem !== null) return problemText(problem, t)
+    if (code === null) return t.functionForm.codeRequired
+    if (code.size > MAX_ZIP_BYTES) return t.functionForm.codeTooLarge
+    return null
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const problem = localProblem()
+    if (problem !== null) {
+      setError(problem)
+      return
+    }
+    setError('')
+    let functionId = target?.functionId ?? createdId
+    try {
+      if (functionId === null) {
+        setStep('create')
+        functionId = (await createFunction.mutateAsync({ name: name.trim(), clusterId })).functionId
+        setCreatedId(functionId)
+      }
+      setStep('upload')
+      const { versionId } = await upload.mutateAsync({ functionId, config: toUploadConfig(draft), code: code! })
+      setStep('deploy')
+      await deploy.mutateAsync({ functionId, versionId })
+      toast.success(t.functionForm.deployStarted)
+      const done = functionId
+      close()
+      onDone?.(done)
+    } catch (err) {
+      setStep('idle')
+      const text = functionErrorText(err, t)
+      setError(functionId !== null && creating ? `${t.functionForm.createdNotDeployed(name.trim())} ${text}` : text)
+    }
+  }
+
+  const stepText = step === 'create' ? t.functionForm.stepCreate : step === 'upload' ? t.functionForm.stepUpload : t.functionForm.stepDeploy
+
+  return (
+    <Dialog open={open} onOpenChange={next => { if (!next && !working) { close() } }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{creating ? t.functionForm.createTitle : t.functionForm.uploadTitle}</DialogTitle>
+          <DialogDescription>{creating ? t.functionForm.createDescription : t.functionForm.uploadDescription}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4" aria-busy={working}>
+          {creating && (
+            <div className="space-y-1.5">
+              <label htmlFor="function-name" className={fieldClass}>{t.functionForm.name}</label>
+              <Input
+                id="function-name"
+                placeholder={t.functionForm.namePlaceholder}
+                value={name}
+                onChange={e => setName(e.target.value)}
+                disabled={working || createdId !== null}
+                autoFocus
+              />
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="function-runtime" className={fieldClass}>{t.functionForm.runtime}</label>
+              <select
+                id="function-runtime"
+                className={selectClass}
+                value={draft.runtime}
+                onChange={e => set('runtime', e.target.value)}
+                disabled={working}
+              >
+                <option value="">{t.functionForm.selectRuntime}</option>
+                {runtimes.map(r => (
+                  <option key={r.name} value={r.name}>
+                    {r.supportEndsOn === null ? r.name : `${r.name} (${t.functionForm.supportedUntil(f.date(r.supportEndsOn))})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {takesHandler(draft.runtime) && (
+              <div className="space-y-1.5">
+                <label htmlFor="function-handler" className={fieldClass}>{t.functionForm.handler}</label>
+                <Input
+                  id="function-handler"
+                  placeholder={t.functionForm.handlerPlaceholder}
+                  value={draft.handler}
+                  onChange={e => set('handler', e.target.value)}
+                  disabled={working}
+                  aria-describedby="function-handler-hint"
+                />
+                <p id="function-handler-hint" className="text-xs text-faint">{t.functionForm.handlerHint}</p>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label htmlFor="function-memory" className={fieldClass}>{t.functionForm.memory}</label>
+              <select
+                id="function-memory"
+                className={selectClass}
+                value={draft.memoryMiB}
+                onChange={e => set('memoryMiB', Number(e.target.value))}
+                disabled={working}
+              >
+                {MEMORY_SIZES_MIB.map(mib => <option key={mib} value={mib}>{t.functionForm.memoryOption(mib)}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="function-timeout" className={fieldClass}>{t.functionForm.timeout}</label>
+              <Input
+                id="function-timeout"
+                type="number"
+                min={1}
+                max={300}
+                value={draft.timeoutSeconds}
+                onChange={e => set('timeoutSeconds', Number(e.target.value))}
+                disabled={working}
+              />
+            </div>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className={fieldClass}>{t.functionForm.env}</legend>
+            {draft.env.map((row, i) => (
+              <div key={i} className="flex gap-2">
+                <Input
+                  aria-label={t.functionForm.envName}
+                  placeholder={t.functionForm.envName}
+                  value={row.name}
+                  onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
+                  disabled={working}
+                  className="font-mono text-xs"
+                />
+                <Input
+                  aria-label={t.functionForm.envValue}
+                  placeholder={t.functionForm.envValue}
+                  value={row.value}
+                  onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
+                  disabled={working}
+                  className="font-mono text-xs"
+                />
+                <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRow}
+                  onClick={() => set('env', draft.env.filter((_, j) => j !== i))} disabled={working}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <Button type="button" variant="ghost" onClick={() => set('env', [...draft.env, { name: '', value: '' }])} disabled={working}>
+              <Plus className="h-4 w-4" />
+              {t.functionForm.addEnv}
+            </Button>
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className={fieldClass}>{t.functionForm.secrets}</legend>
+            {secrets.length === 0 && <p className="text-xs text-faint">{t.functionForm.noSecrets}</p>}
+            {draft.secrets.map((row, i) => {
+              const picked = secrets.find(s => s.name === row.secret)
+              return (
+                <div key={i} className="flex gap-2">
+                  <Input
+                    aria-label={t.functionForm.secretVariable}
+                    placeholder={t.functionForm.secretVariable}
+                    value={row.envName}
+                    onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, envName: e.target.value } : r)))}
+                    disabled={working}
+                    className="font-mono text-xs"
+                  />
+                  <select
+                    aria-label={t.functionForm.secret}
+                    className={selectClass}
+                    value={row.secret}
+                    onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, secret: e.target.value, version: 'latest' } : r)))}
+                    disabled={working}
+                  >
+                    <option value="">{t.functionForm.selectSecret}</option>
+                    {secrets.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
+                  </select>
+                  <select
+                    aria-label={t.functionForm.secretVersion}
+                    className={selectClass}
+                    value={row.version}
+                    onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, version: e.target.value } : r)))}
+                    disabled={working}
+                  >
+                    <option value="latest">{t.functionForm.latest}</option>
+                    {(picked?.versions ?? []).map(v => (
+                      <option key={v.version} value={String(v.version)}>{t.functionForm.versionOption(v.version)}</option>
+                    ))}
+                  </select>
+                  <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRow}
+                    onClick={() => set('secrets', draft.secrets.filter((_, j) => j !== i))} disabled={working}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )
+            })}
+            {secrets.length > 0 && (
+              <Button type="button" variant="ghost" disabled={working}
+                onClick={() => set('secrets', [...draft.secrets, { envName: '', secret: '', version: 'latest' }])}>
+                <Plus className="h-4 w-4" />
+                {t.functionForm.addSecret}
+              </Button>
+            )}
+          </fieldset>
+
+          <div className="space-y-1.5">
+            <label htmlFor="function-schedule" className={fieldClass}>{t.functionForm.schedule}</label>
+            <Input
+              id="function-schedule"
+              placeholder={t.functionForm.schedulePlaceholder}
+              value={draft.schedule}
+              onChange={e => set('schedule', e.target.value)}
+              disabled={working}
+              className="font-mono text-xs"
+              aria-describedby="function-schedule-hint"
+            />
+            <p id="function-schedule-hint" className="text-xs text-faint">{t.functionForm.scheduleHint}</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="function-code" className={fieldClass}>{t.functionForm.code}</label>
+            <input
+              id="function-code"
+              type="file"
+              accept=".zip,application/zip"
+              onChange={e => setCode(e.target.files?.[0] ?? null)}
+              disabled={working}
+              aria-describedby="function-code-hint"
+              className="block w-full text-sm text-soft-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm"
+            />
+            <p id="function-code-hint" className="text-xs text-faint">{t.functionForm.codeHint}</p>
+          </div>
+
+          {working && <p role="status" className="text-xs text-soft-foreground">{stepText}</p>}
+          {error && (
+            <p role="alert" className="rounded-md border border-bad-border bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" disabled={working} onClick={close}>{t.common.cancel}</Button>
+            </DialogClose>
+            <Button type="submit" disabled={working || (creating && clusterId === '')}>
+              {working ? t.functionForm.working : creating ? t.functionForm.createSubmit : t.functionForm.uploadSubmit}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -1,0 +1,159 @@
+// The configuration of one function version as the form holds it, and the JSON the upload's `config` part takes
+// (titan-ops features/ovc-function/design.md#function-limits, #function-env, #function-secrets). The checks are the
+// cheap ones of UploadFunctionVersionConfigValidator, so a mistake is named before 50 MiB go up; the server still has
+// the last word.
+
+export const MAX_ZIP_BYTES = 50 * 1024 * 1024
+export const MEMORY_SIZES_MIB = Array.from({ length: 16 }, (_, i) => (i + 1) * 128)
+export const MIN_TIMEOUT_SECONDS = 1
+export const MAX_TIMEOUT_SECONDS = 300
+export const DEFAULT_MEMORY_MIB = 128
+export const DEFAULT_TIMEOUT_SECONDS = 30
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+const ENV_NAME_MAX = 128
+const HANDLER = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$/
+const HANDLER_MAX = 128
+const SCHEDULE_FIELD = /^[0-9*,/-]+$/
+
+export interface EnvRow {
+  name: string
+  value: string
+}
+
+export interface SecretRow {
+  envName: string
+  secret: string
+  // 'latest', or the number of one version of the secret.
+  version: string
+}
+
+export interface ConfigDraft {
+  runtime: string
+  handler: string
+  memoryMiB: number
+  timeoutSeconds: number
+  env: EnvRow[]
+  secrets: SecretRow[]
+  schedule: string
+}
+
+export const EMPTY_DRAFT: ConfigDraft = {
+  runtime: '',
+  handler: '',
+  memoryMiB: DEFAULT_MEMORY_MIB,
+  timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+  env: [],
+  secrets: [],
+  schedule: '',
+}
+
+/** Go takes no handler: its `bootstrap` is the function. */
+export function takesHandler(runtime: string): boolean {
+  return !(runtime === 'go' || /^go\d/.test(runtime))
+}
+
+export function isReservedEnvName(name: string): boolean {
+  return name.startsWith('TITAN_') || name === 'PORT' || name === 'K_SERVICE' || name === 'K_REVISION' || name === 'K_CONFIGURATION'
+}
+
+export type ConfigProblem =
+  | { kind: 'runtimeRequired' }
+  | { kind: 'handlerRequired' }
+  | { kind: 'handlerInvalid' }
+  | { kind: 'timeoutInvalid' }
+  | { kind: 'envNameInvalid'; name: string }
+  | { kind: 'envNameReserved'; name: string }
+  | { kind: 'envNameDuplicate'; name: string }
+  | { kind: 'secretIncomplete' }
+  | { kind: 'scheduleInvalid' }
+
+function isSchedule(text: string): boolean {
+  const fields = text.trim().split(/\s+/)
+  return fields.length === 5 && fields.every(field => SCHEDULE_FIELD.test(field))
+}
+
+/** The first thing wrong with the draft, or null. */
+export function firstProblem(draft: ConfigDraft): ConfigProblem | null {
+  if (draft.runtime === '') {
+    return { kind: 'runtimeRequired' }
+  }
+  if (takesHandler(draft.runtime)) {
+    if (draft.handler.trim() === '') {
+      return { kind: 'handlerRequired' }
+    }
+    if (draft.handler.trim().length > HANDLER_MAX || !HANDLER.test(draft.handler.trim())) {
+      return { kind: 'handlerInvalid' }
+    }
+  }
+  if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < MIN_TIMEOUT_SECONDS || draft.timeoutSeconds > MAX_TIMEOUT_SECONDS) {
+    return { kind: 'timeoutInvalid' }
+  }
+  const seen = new Set<string>()
+  const names = [...draft.env.map(row => row.name.trim()), ...draft.secrets.map(row => row.envName.trim())]
+  for (const name of names) {
+    if (name.length === 0 || name.length > ENV_NAME_MAX || !ENV_NAME.test(name)) {
+      return { kind: 'envNameInvalid', name }
+    }
+    if (isReservedEnvName(name)) {
+      return { kind: 'envNameReserved', name }
+    }
+    if (seen.has(name)) {
+      return { kind: 'envNameDuplicate', name }
+    }
+    seen.add(name)
+  }
+  if (draft.secrets.some(row => row.secret === '')) {
+    return { kind: 'secretIncomplete' }
+  }
+  if (draft.schedule.trim() !== '' && !isSchedule(draft.schedule)) {
+    return { kind: 'scheduleInvalid' }
+  }
+  return null
+}
+
+/** The `config` part of the upload. Empty parts are left out: absent means none. */
+export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    runtime: draft.runtime,
+    memoryMiB: draft.memoryMiB,
+    timeoutSeconds: draft.timeoutSeconds,
+  }
+  if (takesHandler(draft.runtime)) {
+    config.handler = draft.handler.trim()
+  }
+  if (draft.env.length > 0) {
+    config.env = Object.fromEntries(draft.env.map(row => [row.name.trim(), row.value]))
+  }
+  if (draft.secrets.length > 0) {
+    config.secrets = Object.fromEntries(draft.secrets.map(row => [
+      row.envName.trim(),
+      { secret: row.secret, version: row.version === 'latest' ? 'latest' : Number(row.version) },
+    ]))
+  }
+  if (draft.schedule.trim() !== '') {
+    config.schedule = draft.schedule.trim().split(/\s+/).join(' ')
+  }
+  return config
+}
+
+/** A new version starts from what the latest one holds. */
+export function draftFromVersion(version: {
+  runtime: string
+  handler: string | null
+  memoryMiB: number
+  timeoutSeconds: number
+  env: Record<string, string>
+  secrets: Record<string, { secret: string; version: number }>
+  schedule: string | null
+}): ConfigDraft {
+  return {
+    runtime: version.runtime,
+    handler: version.handler ?? '',
+    memoryMiB: version.memoryMiB,
+    timeoutSeconds: version.timeoutSeconds,
+    env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
+    secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: String(ref.version) })),
+    schedule: version.schedule ?? '',
+  }
+}

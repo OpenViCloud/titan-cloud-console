@@ -11,18 +11,21 @@ import {
   Users,
   KeyRound,
   KeySquare,
+  SquareFunction,
   User,
   LogOut,
 } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTenant } from '@/contexts/TenantContext'
+import { useFunctionClusters } from '@/hooks/useFunctions'
 import { AppShell, type Crumb, type NavGroup } from '@/components/shell/AppShell'
 import { GlobalSearch } from '@/components/shell/GlobalSearch'
 import { useT } from '@/i18n/LanguageContext'
 import type { Messages } from '@/i18n/en'
 
-function navGroups(t: Messages): NavGroup[] {
+// Functions show only where the platform has a function cluster (none on a host without one).
+function navGroups(t: Messages, withFunctions: boolean): NavGroup[] {
   return [
     { items: [{ to: '/', label: t.nav.overview, icon: LayoutDashboard, end: true }] },
     {
@@ -34,6 +37,15 @@ function navGroups(t: Messages): NavGroup[] {
         { to: '/volumes', label: t.nav.volumes, icon: HardDrive },
       ],
     },
+    ...(withFunctions
+      ? [{
+          title: t.nav.functions,
+          items: [
+            { to: '/functions', label: t.nav.functions, icon: SquareFunction },
+            { to: '/function-secrets', label: t.nav.functionSecrets, icon: KeySquare },
+          ],
+        }]
+      : []),
     {
       title: t.nav.billing,
       items: [
@@ -60,6 +72,9 @@ function crumbsFor(pathname: string, t: Messages): Crumb[] {
   if (pathname === '/networks') return [overview, { label: t.nav.networks }]
   if (pathname === '/load-balancers') return [overview, { label: t.nav.loadBalancers }]
   if (pathname === '/volumes') return [overview, { label: t.nav.volumes }]
+  if (pathname === '/functions') return [overview, { label: t.nav.functions }]
+  if (pathname.startsWith('/functions/')) return [overview, { label: t.nav.functions, to: '/functions' }, { label: t.nav.functionDetails }]
+  if (pathname === '/function-secrets') return [overview, { label: t.nav.functionSecrets }]
   if (pathname === '/billing') return [overview, { label: t.nav.usage }]
   if (pathname === '/billing/invoices') return [overview, { label: t.nav.invoices }]
   if (pathname.startsWith('/billing/invoices/')) return [overview, { label: t.nav.invoices, to: '/billing/invoices' }, { label: t.nav.invoice }]
@@ -87,6 +102,7 @@ export function MainLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const t = useT()
+  const { data: functionClusters } = useFunctionClusters()
 
   const accountItems = (
     <>
@@ -109,7 +125,7 @@ export function MainLayout() {
   return (
     <AppShell
       brand="OpenViCloud"
-      groups={navGroups(t)}
+      groups={navGroups(t, functionClusters !== undefined && functionClusters.length > 0)}
       crumbs={crumbsFor(location.pathname, t)}
       accountLabel={tenantName}
       accountItems={accountItems}

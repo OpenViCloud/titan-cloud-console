@@ -1,3 +1,6 @@
+import { FunctionsPage } from '@/pages/FunctionsPage'
+import { FunctionDetailPage } from '@/pages/FunctionDetailPage'
+import { FunctionSecretsPage } from '@/pages/FunctionSecretsPage'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { MainLayout } from '../components/MainLayout'
 import { VmListPage } from '../pages/VmListPage'
@@ -42,6 +45,9 @@ export function createRouter() {
         { path: 'networks', element: <NetworkListPage /> },
         { path: 'load-balancers', element: <LoadBalancerListPage /> },
         { path: 'volumes', element: <VolumeListPage /> },
+        { path: 'functions', element: <FunctionsPage /> },
+        { path: 'functions/:functionId', element: <FunctionDetailPage /> },
+        { path: 'function-secrets', element: <FunctionSecretsPage /> },
         { path: 'billing', element: <BillingPage /> },
         { path: 'billing/invoices', element: <InvoicesPage /> },
         { path: 'billing/invoices/:invoiceId', element: <InvoiceDetailPage /> },

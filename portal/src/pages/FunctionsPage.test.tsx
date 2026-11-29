@@ -1,0 +1,211 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { server } from '@/test/server'
+import { api } from '@/lib/api'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { FunctionsPage } from './FunctionsPage'
+
+const cluster = { id: 'fn-dev', name: 'Function dev' }
+const hello = {
+  id: 'f1', name: 'hello', clusterId: 'fn-dev', status: 'Active', url: 'http://fnabc.fn.localhost',
+  runningVersionId: 'v1', deployingVersionId: null, requestFailureReason: null, requestFailedAt: null,
+  createdAt: '2026-11-29T08:00:00Z',
+}
+const runtimes = [{ name: 'go', supportEndsOn: null }, { name: 'python3.15', supportEndsOn: '2031-10-31' }]
+
+function withCatalog() {
+  server.use(
+    http.get('*/v1/function-clusters', () => HttpResponse.json([cluster])),
+    http.get('*/v1/function-runtimes', () => HttpResponse.json(runtimes)),
+  )
+}
+
+function renderPage(lang: 'en' | 'vi' = 'en') {
+  return renderWithProviders(
+    <MemoryRouter initialEntries={['/functions']}>
+      <Routes>
+        <Route path="/functions" element={<FunctionsPage />} />
+        <Route path="/functions/:functionId" element={<p>detail page</p>} />
+      </Routes>
+    </MemoryRouter>,
+    { lang },
+  )
+}
+
+// jsdom's Blob has no stream(): read it the way the DOM can.
+function readText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
+const zip = (bytes = 10) => new File([new Uint8Array(bytes)], 'code.zip', { type: 'application/zip' })
+
+async function fillCreateForm(file = zip()) {
+  await userEvent.click(await screen.findByRole('button', { name: 'Create function' }))
+  const dialog = await screen.findByRole('dialog')
+  await userEvent.type(within(dialog).getByLabelText('Name'), 'hello')
+  await waitFor(() => expect(within(dialog).getByRole('option', { name: /python3\.15/ })).toBeInTheDocument())
+  await userEvent.selectOptions(within(dialog).getByLabelText('Runtime'), 'python3.15')
+  await userEvent.type(within(dialog).getByLabelText('Handler'), 'main.handler')
+  await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), file)
+  return dialog
+}
+
+describe('FunctionsPage', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('lists each function with its status, URL and date', async () => {
+    withCatalog()
+    server.use(http.get('*/v1/tenant/functions', () => HttpResponse.json([hello])))
+    renderPage()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'hello' })).toHaveAttribute('href', '/functions/f1'))
+    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'http://fnabc.fn.localhost' })).toHaveAttribute('href', 'http://fnabc.fn.localhost')
+    expect(screen.getByText('Nov 29, 2026')).toBeInTheDocument()
+  })
+
+  it('shows the empty state', async () => {
+    withCatalog()
+    renderPage()
+    await waitFor(() => expect(screen.getByText('No functions yet')).toBeInTheDocument())
+  })
+
+  it('says functions are not available on a host without a function cluster, and offers no create', async () => {
+    renderPage()
+    await waitFor(() => expect(screen.getByText('Functions are not available here yet.')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Create function' })).not.toBeInTheDocument()
+  })
+
+  it('creates the function, uploads the zip with its config, deploys that version, then opens the function', async () => {
+    withCatalog()
+    let created: unknown
+    let deployed: unknown
+    let keys = 0
+    server.use(
+      http.post('*/v1/tenant/functions', async ({ request }) => {
+        created = await request.json()
+        keys += request.headers.get('Idempotency-Key') === null ? 0 : 1
+        return HttpResponse.json({ functionId: 'f9' }, { status: 201 })
+      }),
+      // jsdom's XHR sends a Blob part as the text "undefined", so the form is read where the portal hands it to axios.
+      http.post('*/v1/tenant/functions/f9/versions', ({ request }) => {
+        keys += request.headers.get('Idempotency-Key') === null ? 0 : 1
+        return HttpResponse.json({ versionId: 'v9' }, { status: 201 })
+      }),
+      http.post('*/v1/tenant/functions/f9/deploy', async ({ request }) => {
+        deployed = await request.json()
+        return new HttpResponse(null, { status: 202 })
+      }),
+    )
+    const post = vi.spyOn(api, 'post')
+    renderPage()
+    const dialog = await fillCreateForm(zip(42))
+    await userEvent.selectOptions(within(dialog).getByLabelText('Memory'), '512')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }))
+    await userEvent.type(within(dialog).getAllByLabelText('Name')[1], 'LOG_LEVEL')
+    await userEvent.type(within(dialog).getByLabelText('Value'), 'info')
+    await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+
+    await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
+    const uploadCall = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f9/versions')!
+    const form = uploadCall[1] as FormData
+    const part = form.get('config') as Blob
+    expect(part.type).toBe('application/json')
+    const config: unknown = JSON.parse(await readText(part))
+    const codeSize = (form.get('code') as File).size
+    expect((form.get('code') as File).name).toBe('code.zip')
+    expect(created).toEqual({ name: 'hello', clusterId: 'fn-dev' })
+    expect(config).toEqual({
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 30,
+      env: { LOG_LEVEL: 'info' }, schedule: '*/5 * * * *',
+    })
+    expect(codeSize).toBe(42)
+    expect(deployed).toEqual({ versionId: 'v9' })
+    expect(keys).toBe(2)
+  })
+
+  it('asks no handler for Go', async () => {
+    withCatalog()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Create function' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'go' })).toBeInTheDocument())
+    await userEvent.selectOptions(within(dialog).getByLabelText('Runtime'), 'go')
+    expect(within(dialog).queryByLabelText('Handler')).not.toBeInTheDocument()
+  })
+
+  it('names a mistake before anything is sent: a reserved variable name, a zip over 50 MiB', async () => {
+    withCatalog()
+    let posts = 0
+    server.use(http.post('*/v1/tenant/functions', () => { posts += 1; return HttpResponse.json({ functionId: 'f9' }, { status: 201 }) }))
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }))
+    await userEvent.type(within(dialog).getAllByLabelText('Name')[1], 'PORT')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('“PORT” is set by the platform; pick another name')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), zip(50 * 1024 * 1024 + 1))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The zip is over 50 MiB')
+    expect(posts).toBe(0)
+  })
+
+  it.each([
+    ['FUNCTION_QUOTA_EXCEEDED', 422, 'You have reached the limit of 20 functions. Delete one first.'],
+    ['TENANT_SUSPENDED', 403, 'Your account is suspended. You can look, but not change anything.'],
+  ])('says why the server refused the create: %s', async (code, status, text) => {
+    withCatalog()
+    server.use(http.post('*/v1/tenant/functions', () => HttpResponse.json({ status, title: 'refused', code }, { status })))
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('keeps a function created before the upload failed, and the next submit uploads to it instead of creating again', async () => {
+    withCatalog()
+    let creates = 0
+    let uploads = 0
+    server.use(
+      http.post('*/v1/tenant/functions', () => { creates += 1; return HttpResponse.json({ functionId: 'f9' }, { status: 201 }) }),
+      http.post('*/v1/tenant/functions/f9/versions', () => {
+        uploads += 1
+        return uploads === 1
+          ? HttpResponse.json({ status: 422, title: 'The zip has no main.py.', code: 'FUNCTION_CODE_INVALID' }, { status: 422 })
+          : HttpResponse.json({ versionId: 'v9' }, { status: 201 })
+      }),
+      http.post('*/v1/tenant/functions/f9/deploy', () => new HttpResponse(null, { status: 202 })),
+    )
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('The function hello was created, but the upload or the deploy failed.')
+    expect(alert).toHaveTextContent('The zip was refused: The zip has no main.py.')
+    expect(within(dialog).getByLabelText('Name')).toBeDisabled()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
+    expect(creates).toBe(1)
+    expect(uploads).toBe(2)
+  })
+
+  it('reads in Vietnamese', async () => {
+    withCatalog()
+    server.use(http.get('*/v1/tenant/functions', () => HttpResponse.json([hello])))
+    renderPage('vi')
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Function' })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Tạo function' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Trạng thái' })).toBeInTheDocument()
+  })
+})
