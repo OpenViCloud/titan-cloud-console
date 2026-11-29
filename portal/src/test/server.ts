@@ -25,6 +25,11 @@ export const handlers = [
   http.get('*/v1/tenant/vms/*/metrics', () => HttpResponse.json({ range: '1h', stepSeconds: 60, points: [] })),
   http.get('*/v1/tenant/networks/*/firewall-rules', () => HttpResponse.json([])),
   http.get('*/v1/tenant/ssh-keys', () => HttpResponse.json([])),
+  // A host with no function cluster: Functions stay hidden unless a test says otherwise.
+  http.get('*/v1/function-clusters', () => HttpResponse.json([])),
+  http.get('*/v1/function-runtimes', () => HttpResponse.json([])),
+  http.get('*/v1/tenant/functions', () => HttpResponse.json([])),
+  http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
   http.get('*/v1/tenant/api-tokens', () => HttpResponse.json([])),
   http.get('*/v1/tenant/activity', () => HttpResponse.json([])),
   // Legal consent (US-LEGAL) — default: caller has already accepted, so the gate is transparent to the

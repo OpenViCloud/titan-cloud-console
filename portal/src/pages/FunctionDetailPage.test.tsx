@@ -1,0 +1,196 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { server } from '@/test/server'
+import { api } from '@/lib/api'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { FunctionDetailPage } from './FunctionDetailPage'
+import type { CloudFunction } from '@/hooks/useFunctions'
+
+const hello: CloudFunction = {
+  id: 'f1', name: 'hello', clusterId: 'fn-dev', status: 'Active', url: 'http://fnabc.fn.localhost',
+  runningVersionId: 'v2', deployingVersionId: null, requestFailureReason: null, requestFailedAt: null,
+  createdAt: '2026-11-29T08:00:00Z',
+}
+const v2 = {
+  id: 'v2', number: 2, runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+  codeSha256: 'ab', codeBytes: 100, env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 3 } },
+  schedule: '*/5 * * * *', createdAt: '2026-11-29T09:00:00Z',
+}
+const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
+
+function serve(fn = hello) {
+  server.use(
+    http.get('*/v1/function-clusters', () => HttpResponse.json([{ id: 'fn-dev', name: 'Function dev' }])),
+    http.get('*/v1/tenant/functions', () => HttpResponse.json([fn])),
+    http.get('*/v1/tenant/functions/f1/versions', () => HttpResponse.json([v2, v1])),
+  )
+}
+
+function renderPage(lang: 'en' | 'vi' = 'en') {
+  return renderWithProviders(
+    <MemoryRouter initialEntries={['/functions/f1']}>
+      <Routes><Route path="/functions/:functionId" element={<FunctionDetailPage />} /></Routes>
+    </MemoryRouter>,
+    { lang },
+  )
+}
+
+describe('FunctionDetailPage', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('shows the URL, the location and the running version by its number', async () => {
+    serve()
+    renderPage()
+    const details = await screen.findByRole('region', { name: 'Details' })
+    await waitFor(() => expect(within(details).getByText('Version 2')).toBeInTheDocument())
+    expect(within(details).getByText('Function dev')).toBeInTheDocument()
+    expect(within(details).getByText('http://fnabc.fn.localhost')).toBeInTheDocument()
+    expect(within(details).getByText('None')).toBeInTheDocument()
+  })
+
+  it('shows why the last deploy failed while nothing waits', async () => {
+    serve({ ...hello, status: 'Inactive', runningVersionId: null, requestFailureReason: 'The function did not become ready.' })
+    renderPage()
+    expect(await screen.findByText('The function did not become ready.')).toBeInTheDocument()
+  })
+
+  it('lists the kept versions newest first, with variables verbatim and secrets by name and number, never a value', async () => {
+    serve()
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
+    const newest = await screen.findByTestId('version-2')
+    expect(within(newest).getByText('Running')).toBeInTheDocument()
+    expect(within(newest).getByText('LOG_LEVEL=info')).toBeInTheDocument()
+    expect(within(newest).getByText('DB_PASSWORD ← db-password, version 3')).toBeInTheDocument()
+    expect(within(newest).getByText('*/5 * * * *')).toBeInTheDocument()
+    expect(within(screen.getByTestId('version-1')).getByText('No schedule')).toBeInTheDocument()
+    const order = screen.getAllByTestId(/^version-/).map(el => el.getAttribute('data-testid'))
+    expect(order).toEqual(['version-2', 'version-1'])
+  })
+
+  it('deploys an older version to go back to it, and offers no deploy of the running one', async () => {
+    serve()
+    let body: unknown
+    server.use(http.post('*/v1/tenant/functions/f1/deploy', async ({ request }) => {
+      body = await request.json()
+      return new HttpResponse(null, { status: 202 })
+    }))
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
+    await screen.findByTestId('version-2')
+    expect(screen.queryByRole('button', { name: 'Deploy version 2' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy version 1' }))
+    await waitFor(() => expect(body).toEqual({ versionId: 'v1' }))
+  })
+
+  it('offers no deploy while a deploy waits', async () => {
+    serve({ ...hello, status: 'Deploying', deployingVersionId: 'v1' })
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
+    expect(within(await screen.findByTestId('version-1')).getByText('Deploying')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Deploy version/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the log lines newest first with their time, stream and version, and asks again for another range', async () => {
+    serve()
+    const asked: { since: string | null; limit: string | null }[] = []
+    server.use(http.get('*/v1/tenant/functions/f1/logs', ({ request }) => {
+      const url = new URL(request.url)
+      asked.push({ since: url.searchParams.get('since'), limit: url.searchParams.get('limit') })
+      return HttpResponse.json([
+        { time: '2026-11-29T09:10:02Z', versionId: 'v2', stream: 'stderr', message: 'Traceback (most recent call last)' },
+        { time: '2026-11-29T09:10:01Z', versionId: 'v1', stream: 'stdout', message: 'hello from version 1' },
+      ])
+    }))
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Logs' }))
+    expect(await screen.findByText('Traceback (most recent call last)')).toBeInTheDocument()
+    expect(screen.getByText('2 lines, newest first')).toBeInTheDocument()
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('stderr')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Version 2')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('hello from version 1')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Version 1')).toBeInTheDocument()
+    const hourAgo = Date.now() - 60 * 60 * 1000
+    expect(Math.abs(Date.parse(asked[0].since!) - hourAgo)).toBeLessThan(60 * 1000)
+    expect(asked[0].limit).toBe('500')
+
+    await userEvent.selectOptions(screen.getByLabelText('Time range'), 'Last 7 days')
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(Math.abs(Date.parse(asked[1].since!) - (Date.now() - 7 * 24 * 60 * 60 * 1000))).toBeLessThan(60 * 1000)
+  })
+
+  it('says the logs are unavailable when the store is down, and the other tabs still work', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/functions/f1/logs', () =>
+      HttpResponse.json({ status: 503, title: 'down', code: 'FUNCTION_LOGS_UNAVAILABLE' }, { status: 503 })))
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Logs' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Logs are not available right now. The other tabs still work.')
+    await userEvent.click(screen.getByRole('tab', { name: 'Versions' }))
+    expect(await screen.findByTestId('version-2')).toBeInTheDocument()
+  })
+
+  it('says the function does not exist when it is not listed', async () => {
+    server.use(http.get('*/v1/tenant/functions', () => HttpResponse.json([])))
+    renderPage()
+    expect(await screen.findByText('This function does not exist or was deleted.')).toBeInTheDocument()
+  })
+
+  it('reads in Vietnamese', async () => {
+    serve()
+    renderPage('vi')
+    expect(await screen.findByRole('tab', { name: 'Phiên bản' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tải lên phiên bản mới' })).toBeInTheDocument()
+  })
+
+  it('uploads a new version from the latest one, each secret at latest, then deploys it', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([
+        { name: 'db-password', createdAt: '2026-11-28T10:00:00Z', latestVersion: 4, versions: [{ version: 4, createdAt: '2026-11-29T10:00:00Z' }], usedBy: [] },
+      ])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({ versionId: 'v3' }, { status: 201 })),
+    )
+    let deployed: unknown
+    server.use(http.post('*/v1/tenant/functions/f1/deploy', async ({ request }) => {
+      deployed = await request.json()
+      return new HttpResponse(null, { status: 202 })
+    }))
+    const post = vi.spyOn(api, 'post')
+    renderPage()
+    await screen.findByRole('region', { name: 'Details' })
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Details' })).getByText('Version 2')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Upload new version' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Upload a new version' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Handler')).toHaveValue('main.handler')
+    expect(within(dialog).getByLabelText('Memory')).toHaveValue('512')
+    expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
+    expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('latest')
+    await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), new File([new Uint8Array(5)], 'v3.zip', { type: 'application/zip' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload and deploy' }))
+
+    await waitFor(() => expect(deployed).toEqual({ versionId: 'v3' }))
+    const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f1/versions')![1] as FormData
+    const config = await new Promise<string>(resolve => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.readAsText(form.get('config') as Blob)
+    })
+    expect(JSON.parse(config)).toEqual({
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+      env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
+    })
+  })
+
+  it('says the list failed to load, not that the function does not exist', async () => {
+    server.use(http.get('*/v1/tenant/functions', () => HttpResponse.json(null, { status: 500 })))
+    renderPage()
+    expect(await screen.findByText('Failed to load functions. Please refresh the page.')).toBeInTheDocument()
+    expect(screen.queryByText('This function does not exist or was deleted.')).not.toBeInTheDocument()
+  })
+})

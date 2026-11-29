@@ -40,8 +40,11 @@ describe('formatActivityAction', () => {
       'load_balancer.create_requested': 'load_balancer.created',
       'load_balancer.update_requested': 'load_balancer.updated',
       'load_balancer.delete_requested': 'load_balancer.deleted',
+      'function_secret.create_requested': 'function_secret.created',
+      'function_secret.version_add_requested': 'function_secret.version_added',
+      'function_secret.delete_requested': 'function_secret.deleted',
     }
-    expect(Object.keys(requests)).toHaveLength(25)
+    expect(Object.keys(requests)).toHaveLength(28)
     for (const [request, outcome] of Object.entries(requests)) {
       expect(formatActivityAction(request, en)).toMatch(/^Requested /)
       expect(formatActivityAction(outcome, en)).not.toMatch(/^Requested /)
@@ -55,6 +58,8 @@ describe('formatActivityAction', () => {
     expect(formatActivityAction('api_token.created', viMessages)).toBe('Đã tạo token API')
     expect(formatActivityAction('load_balancer.update_requested', en)).toBe('Requested load balancer change')
     expect(formatActivityAction('load_balancer.updated', viMessages)).toBe('Đã sửa load balancer')
+    expect(formatActivityAction('function_secret.version_added', en)).toBe('Saved new function secret value')
+    expect(formatActivityAction('function_secret.deleted', viMessages)).toBe('Đã xoá function secret')
   })
 
   // A stop, start or delete whose command gave up has an outcome too; it must not fall back to the generic
