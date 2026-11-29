@@ -174,8 +174,11 @@ describe('FunctionSecretsPage', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       serve()
-      server.use(http.post('*/v1/tenant/function-secrets', () =>
-        HttpResponse.json({ status: 409, title: 'in progress', code: 'IDEMPOTENCY_IN_PROGRESS' }, { status: 409 })))
+      let asks = 0
+      server.use(http.post('*/v1/tenant/function-secrets', () => {
+        asks += 1
+        return HttpResponse.json({ status: 409, title: 'in progress', code: 'IDEMPOTENCY_IN_PROGRESS' }, { status: 409 })
+      }))
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       renderPage()
       await user.click(await screen.findByRole('button', { name: 'Create secret' }))
@@ -185,6 +188,7 @@ describe('FunctionSecretsPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Create secret' }))
       await vi.advanceTimersByTimeAsync(15_000)
       await within(dialog).findByRole('alert')
+      expect(asks).toBe(20)
       expect(within(dialog).getByLabelText('Value')).toHaveValue('still-running')
     } finally {
       vi.useRealTimers()

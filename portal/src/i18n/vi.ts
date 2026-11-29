@@ -350,7 +350,7 @@ export const vi: Messages = {
     codeInvalid: 'File zip bị từ chối',
     codeTooLarge: 'File zip lớn hơn 50 MiB',
     runtimeNotUsable: 'Runtime này không nhận phiên bản mới ở đây. Hãy chọn runtime khác.',
-    runtimeNotReady: 'Không deploy được phiên bản này: runtime của nó không có ở nơi function chạy, hoặc code của nó bị thiếu.',
+    runtimeNotReady: 'Không deploy được phiên bản này: runtime của nó không khả dụng ở nơi function chạy, hoặc code của nó bị thiếu.',
     versionGone: 'Phiên bản này không còn được giữ. Hãy tải lại trang.',
     quotaExceeded: 'Bạn đã đạt giới hạn 20 function. Hãy xoá bớt một function trước.',
     secretNotFound: 'Một secret mà phiên bản này đọc không còn nữa',
