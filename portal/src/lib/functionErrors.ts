@@ -4,8 +4,8 @@ import type { Messages } from '@/i18n/en'
 // The server's refusal of a function request, in words (titan-ops features/ovc-function/design.md#function-aggregate).
 // FUNCTION_CODE_INVALID's message is the zip inspector's, written for the customer; VALIDATION_ERROR's names the field in
 // the API's words. Both follow the portal's own sentence, so the customer sees what to fix. `step` tells the runtime
-// refusal of an upload (no longer takes versions) from a deploy's (its runtime or its image is missing where the function
-// runs).
+// refusal of an upload (no longer takes versions) from a deploy's (its runtime not available on the function's cluster, or
+// its image missing from the registry).
 export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'deploy' = 'upload'): string {
   const res = (err as AxiosError<{ code?: string; title?: string }>).response
   if (res === undefined) {

@@ -24,7 +24,7 @@ export function FunctionsPage() {
   const [creating, setCreating] = useState(false)
   const [toDelete, setToDelete] = useState<CloudFunction | null>(null)
 
-  if ((clustersFailed && clusters === undefined) || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
+  if (!clustersLoading && (clusters === undefined || clusters.length === 0)) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functions.title}</h1>

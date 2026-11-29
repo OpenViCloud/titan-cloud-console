@@ -158,7 +158,7 @@ export function FunctionSecretsPage() {
   const [dialog, setDialog] = useState<{ secret: FunctionSecret | null } | null>(null)
   const [toDelete, setToDelete] = useState<FunctionSecret | null>(null)
 
-  if ((clustersFailed && clusters === undefined) || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
+  if (!clustersLoading && (clusters === undefined || clusters.length === 0)) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functionSecrets.title}</h1>

@@ -235,7 +235,7 @@ describe('FunctionsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('The version was uploaded, but its deploy did not start.')
-    expect(alert).toHaveTextContent('its runtime or its code is not ready where the function runs.')
+    expect(alert).toHaveTextContent('its runtime is not available where the function runs, or its code is missing.')
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
@@ -274,6 +274,9 @@ describe('FunctionsPage', () => {
     expect(within(dialog).getByLabelText('Runtime')).toBeDisabled()
     expect(within(dialog).getByLabelText('Handler')).toBeDisabled()
     expect(within(dialog).getByLabelText('Code (zip)')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Schedule (cron, UTC)')).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Add variable' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
     expect(within(dialog).getByRole('button', { name: 'Create and deploy' })).toBeEnabled()
   })
 
@@ -294,7 +297,7 @@ describe('FunctionsPage', () => {
     renderPage()
     const dialog = await fillCreateForm()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This version is no longer kept.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The uploaded version is no longer kept. Submit again to upload it anew.')
     expect(within(dialog).getByLabelText('Code (zip)')).toBeEnabled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())

@@ -169,4 +169,25 @@ describe('FunctionSecretsPage', () => {
     await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('A secret with this name already exists'))
     expect(within(dialog).getByLabelText('Value')).toHaveValue('')
   })
+
+  it('keeps the value while the first request still runs (IDEMPOTENCY_IN_PROGRESS past the waits), as for no answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      serve()
+      server.use(http.post('*/v1/tenant/function-secrets', () =>
+        HttpResponse.json({ status: 409, title: 'in progress', code: 'IDEMPOTENCY_IN_PROGRESS' }, { status: 409 })))
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'Create secret' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.type(within(dialog).getByLabelText('Name'), 'SMTP_PASSWORD')
+      await user.type(within(dialog).getByLabelText('Value'), 'still-running')
+      await user.click(within(dialog).getByRole('button', { name: 'Create secret' }))
+      await vi.advanceTimersByTimeAsync(15_000)
+      await within(dialog).findByRole('alert')
+      expect(within(dialog).getByLabelText('Value')).toHaveValue('still-running')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
