@@ -2,9 +2,10 @@ import type { AxiosError } from 'axios'
 import type { Messages } from '@/i18n/en'
 
 // The server's refusal of a function request, in words (titan-ops features/ovc-function/design.md#function-aggregate).
-// FUNCTION_CODE_INVALID and VALIDATION_ERROR carry a message written for the customer (the zip inspector's and the
-// config validator's), so it follows the portal's own sentence.
-export function functionErrorText(err: unknown, t: Messages): string {
+// FUNCTION_CODE_INVALID's message is the zip inspector's, written for the customer; VALIDATION_ERROR's names the field in
+// the API's words. Both follow the portal's own sentence, so the customer sees what to fix. `step` tells the runtime
+// refusal of an upload (no longer takes versions) from a deploy's (not ready on the cluster).
+export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'deploy' = 'upload'): string {
   const res = (err as AxiosError<{ code?: string; title?: string }>).response
   if (res === undefined) {
     return t.functionErrors.generic
@@ -19,7 +20,9 @@ export function functionErrorText(err: unknown, t: Messages): string {
     case 'FUNCTION_CODE_TOO_LARGE':
       return t.functionErrors.codeTooLarge
     case 'FUNCTION_RUNTIME_NOT_USABLE':
-      return t.functionErrors.runtimeNotUsable
+      return step === 'deploy' ? t.functionErrors.runtimeNotReady : t.functionErrors.runtimeNotUsable
+    case 'FUNCTION_VERSION_NOT_FOUND':
+      return t.functionErrors.versionGone
     case 'FUNCTION_QUOTA_EXCEEDED':
       return t.functionErrors.quotaExceeded
     case 'FUNCTION_SECRET_NOT_FOUND':

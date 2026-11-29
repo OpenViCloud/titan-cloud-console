@@ -1,7 +1,7 @@
 // The configuration of one function version as the form holds it, and the JSON the upload's `config` part takes
-// (titan-ops features/ovc-function/design.md#function-limits, #function-env, #function-secrets). The checks are the
-// cheap ones of UploadFunctionVersionConfigValidator, so a mistake is named before 50 MiB go up; the server still has
-// the last word.
+// (titan-ops features/ovc-function/design.md#function-limits, #function-env, #function-secrets). The checks are a cheap
+// subset of the server's (names, reserved names, handler shape, timeout range, five schedule fields), so a mistake is
+// named before 50 MiB go up; the server still has the last word.
 
 export const MAX_ZIP_BYTES = 50 * 1024 * 1024
 export const MEMORY_SIZES_MIB = Array.from({ length: 16 }, (_, i) => (i + 1) * 128)
@@ -50,7 +50,7 @@ export const EMPTY_DRAFT: ConfigDraft = {
 
 /** Go takes no handler: its `bootstrap` is the function. */
 export function takesHandler(runtime: string): boolean {
-  return !(runtime === 'go' || /^go\d/.test(runtime))
+  return runtime !== 'go'
 }
 
 export function isReservedEnvName(name: string): boolean {
@@ -137,7 +137,10 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
   return config
 }
 
-/** A new version starts from what the latest one holds. */
+/**
+ * A new version starts from what the latest one holds, each secret at Latest: a new version is how a function gets a
+ * secret's new value (titan-ops features/ovc-function/design.md#function-secrets), so keeping the old number would hide it.
+ */
 export function draftFromVersion(version: {
   runtime: string
   handler: string | null
@@ -153,7 +156,7 @@ export function draftFromVersion(version: {
     memoryMiB: version.memoryMiB,
     timeoutSeconds: version.timeoutSeconds,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
-    secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: String(ref.version) })),
+    secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: 'latest' })),
     schedule: version.schedule ?? '',
   }
 }

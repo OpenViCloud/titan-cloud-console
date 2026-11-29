@@ -40,7 +40,8 @@ function valueProblem(value: string, t: Messages): string | null {
   return null
 }
 
-// The value field: masked while typed, multi-line so a PEM key fits, never filled from anything the portal kept.
+// The value field: multi-line so a PEM key fits, masked while typed where the browser supports -webkit-text-security
+// (Chromium, Safari; elsewhere it shows), never filled from anything the portal kept.
 function ValueField({ id, value, onChange, disabled }: { id: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
   return (
     <textarea
@@ -96,9 +97,13 @@ function SecretDialog({ open, onOpenChange, secret }: { open: boolean; onOpenCha
       }
       close()
     } catch (err) {
-      setValue('')
-      create.reset()
-      addVersion.reset()
+      // An answer clears the value. No answer (the network failed) keeps it, with the Idempotency-Key, so a retry sends
+      // the same request again and replays the first answer instead of failing on a different body under that key.
+      if ((err as AxiosError).response !== undefined) {
+        setValue('')
+        create.reset()
+        addVersion.reset()
+      }
       setError(serverText(err, t))
     }
   }
@@ -142,17 +147,17 @@ function SecretDialog({ open, onOpenChange, secret }: { open: boolean; onOpenCha
 export function FunctionSecretsPage() {
   const t = useT()
   const f = useFormat()
-  const { data: clusters, isLoading: clustersLoading } = useFunctionClusters()
+  const { data: clusters, isLoading: clustersLoading, isError: clustersFailed } = useFunctionClusters()
   const { data: secrets = [], isLoading, isError } = useFunctionSecrets()
   const remove = useDeleteFunctionSecret()
   const [dialog, setDialog] = useState<{ secret: FunctionSecret | null } | null>(null)
   const [toDelete, setToDelete] = useState<FunctionSecret | null>(null)
 
-  if (!clustersLoading && (clusters === undefined || clusters.length === 0)) {
+  if (clustersFailed || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functionSecrets.title}</h1>
-        <p className="mt-3 text-sm text-soft-foreground">{t.functions.notAvailable}</p>
+        <p className="mt-3 text-sm text-soft-foreground">{clustersFailed ? t.functions.catalogFailed : t.functions.notAvailable}</p>
       </div>
     )
   }

@@ -109,8 +109,8 @@ describe('FunctionsPage', () => {
     const dialog = await fillCreateForm(zip(42))
     await userEvent.selectOptions(within(dialog).getByLabelText('Memory'), '512')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }))
-    await userEvent.type(within(dialog).getAllByLabelText('Name')[1], 'LOG_LEVEL')
-    await userEvent.type(within(dialog).getByLabelText('Value'), 'info')
+    await userEvent.type(within(dialog).getByLabelText('Name of variable 1'), 'LOG_LEVEL')
+    await userEvent.type(within(dialog).getByLabelText('Value of variable 1'), 'info')
     await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
 
@@ -149,11 +149,11 @@ describe('FunctionsPage', () => {
     renderPage()
     const dialog = await fillCreateForm()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }))
-    await userEvent.type(within(dialog).getAllByLabelText('Name')[1], 'PORT')
+    await userEvent.type(within(dialog).getByLabelText('Name of variable 1'), 'PORT')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('“PORT” is set by the platform; pick another name')
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove row 1' }))
     await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), zip(50 * 1024 * 1024 + 1))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The zip is over 50 MiB')
@@ -207,5 +207,55 @@ describe('FunctionsPage', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Function' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Tạo function' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Trạng thái' })).toBeInTheDocument()
+  })
+
+  it('says the catalog failed, not that functions are unavailable, when the cluster list cannot be read', async () => {
+    server.use(http.get('*/v1/function-clusters', () => HttpResponse.json(null, { status: 500 })))
+    renderPage()
+    expect(await screen.findByText('Failed to load where functions run. Please refresh the page.')).toBeInTheDocument()
+    expect(screen.queryByText('Functions are not available here yet.')).not.toBeInTheDocument()
+  })
+
+  it('after a deploy that did not start, the next submit deploys the version already uploaded, not a second one', async () => {
+    withCatalog()
+    let uploads = 0
+    let deploys = 0
+    server.use(
+      http.post('*/v1/tenant/functions', () => HttpResponse.json({ functionId: 'f9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/versions', () => { uploads += 1; return HttpResponse.json({ versionId: 'v9' }, { status: 201 }) }),
+      http.post('*/v1/tenant/functions/f9/deploy', () => {
+        deploys += 1
+        return deploys === 1
+          ? HttpResponse.json({ status: 422, title: 'not ready', code: 'FUNCTION_RUNTIME_NOT_USABLE' }, { status: 422 })
+          : new HttpResponse(null, { status: 202 })
+      }),
+    )
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('The version was uploaded, but its deploy did not start.')
+    expect(alert).toHaveTextContent('The runtime of this version is not ready where the function runs.')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
+    expect(uploads).toBe(1)
+    expect(deploys).toBe(2)
+  })
+
+  it('puts a secret at Latest again when another secret is picked', async () => {
+    withCatalog()
+    server.use(http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([
+      { name: 'DB', createdAt: '2026-11-28T10:00:00Z', latestVersion: 2, versions: [{ version: 2, createdAt: '2026-11-29T10:00:00Z' }, { version: 1, createdAt: '2026-11-28T10:00:00Z' }], usedBy: [] },
+      { name: 'API', createdAt: '2026-11-28T10:00:00Z', latestVersion: 1, versions: [{ version: 1, createdAt: '2026-11-28T10:00:00Z' }], usedBy: [] },
+    ])))
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Add secret' }))
+    await userEvent.selectOptions(within(dialog).getByLabelText('Secret 1'), 'DB')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Version of secret 1'), '1')
+    expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('1')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Secret 1'), 'API')
+    expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('latest')
   })
 })

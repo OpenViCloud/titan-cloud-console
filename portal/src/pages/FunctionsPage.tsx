@@ -15,17 +15,17 @@ export function FunctionsPage() {
   const t = useT()
   const f = useFormat()
   const navigate = useNavigate()
-  const { data: clusters, isLoading: clustersLoading } = useFunctionClusters()
+  const { data: clusters, isLoading: clustersLoading, isError: clustersFailed } = useFunctionClusters()
   const { data: functions = [], isLoading, isError } = useFunctions()
   const deleteFunction = useDeleteFunction()
   const [creating, setCreating] = useState(false)
   const [toDelete, setToDelete] = useState<CloudFunction | null>(null)
 
-  if (!clustersLoading && (clusters === undefined || clusters.length === 0)) {
+  if (clustersFailed || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functions.title}</h1>
-        <p className="mt-3 text-sm text-soft-foreground">{t.functions.notAvailable}</p>
+        <p className="mt-3 text-sm text-soft-foreground">{clustersFailed ? t.functions.catalogFailed : t.functions.notAvailable}</p>
       </div>
     )
   }

@@ -12,6 +12,7 @@ import {
   KeyRound,
   KeySquare,
   SquareFunction,
+  LockKeyhole,
   User,
   LogOut,
 } from 'lucide-react'
@@ -42,7 +43,7 @@ function navGroups(t: Messages, withFunctions: boolean): NavGroup[] {
           title: t.nav.functions,
           items: [
             { to: '/functions', label: t.nav.functions, icon: SquareFunction },
-            { to: '/function-secrets', label: t.nav.functionSecrets, icon: KeySquare },
+            { to: '/function-secrets', label: t.nav.functionSecrets, icon: LockKeyhole },
           ],
         }]
       : []),

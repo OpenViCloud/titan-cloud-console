@@ -60,7 +60,7 @@ function VersionsPanel({ fn, versions, isLoading, isError }: {
       await deploy.mutateAsync({ functionId: fn.id, versionId: version.id })
       toast.success(t.functionForm.deployStarted)
     } catch (err) {
-      toast.error(functionErrorText(err, t))
+      toast.error(functionErrorText(err, t, 'deploy'))
     }
   }
 
@@ -216,7 +216,7 @@ export function FunctionDetailPage() {
   const [tab, setTab] = useState<Tab>('overview')
   const [uploading, setUploading] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const { data: functions = [], isLoading } = useFunctions()
+  const { data: functions = [], isLoading, isError } = useFunctions()
   const { data: clusters = [] } = useFunctionClusters()
   const versionsQuery = useFunctionVersions(functionId)
   const versions = versionsQuery.data ?? []
@@ -224,6 +224,9 @@ export function FunctionDetailPage() {
 
   if (isLoading) {
     return <div className="h-40 max-w-6xl animate-pulse rounded-xl bg-muted" data-testid="function-detail-skeleton" />
+  }
+  if (isError) {
+    return <p className="max-w-5xl rounded-lg border border-bad-border bg-bad-soft px-4 py-3 text-sm text-bad">{t.functions.loadFailed}</p>
   }
   const fn = functions.find(x => x.id === functionId)
   if (fn === undefined) {

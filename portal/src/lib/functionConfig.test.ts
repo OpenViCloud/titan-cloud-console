@@ -104,14 +104,14 @@ describe('toUploadConfig', () => {
 })
 
 describe('draftFromVersion', () => {
-  it('starts a new version from the one before it, secrets pinned to their numbers', () => {
+  it('starts a new version from the one before it, each secret at latest so a new value reaches the function', () => {
     expect(draftFromVersion({
       runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60,
       env: { A: '1' }, secrets: { DB: { secret: 'db-password', version: 3 } }, schedule: '0 * * * *',
     })).toEqual({
       runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60,
       env: [{ name: 'A', value: '1' }],
-      secrets: [{ envName: 'DB', secret: 'db-password', version: '3' }],
+      secrets: [{ envName: 'DB', secret: 'db-password', version: 'latest' }],
       schedule: '0 * * * *',
     })
   })

@@ -4,7 +4,8 @@ import { useIdempotencyKey } from '@/lib/idempotency'
 import { useTenant } from '@/contexts/TenantContext'
 
 // A tenant's function secrets (titan-ops features/ovc-function/design.md#function-secrets). The API never returns a
-// value, and the portal keeps none: the form clears its field and the mutation's variables once the server answered.
+// value, and the portal keeps none: the two mutations that carry one have gcTime 0, so React Query drops them (and the value
+// in their variables) as soon as no form observes them, and the form clears its field once the server answered.
 export interface FunctionSecret {
   name: string
   createdAt: string
@@ -36,6 +37,7 @@ export function useCreateFunctionSecret() {
   return useMutation({
     mutationFn: (req: { name: string; value: string }) =>
       withKey(headers => api.post<{ version: number }>('/v1/tenant/function-secrets', req, { headers }).then(r => r.data)),
+    gcTime: 0,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['function-secrets', tenantId] }),
   })
 }
@@ -49,6 +51,7 @@ export function useAddFunctionSecretVersion() {
     mutationFn: ({ name, value }: { name: string; value: string }) =>
       withKey(headers => api.post<{ version: number }>(`/v1/tenant/function-secrets/${encodeURIComponent(name)}/versions`,
         { value }, { headers }).then(r => r.data)),
+    gcTime: 0,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['function-secrets', tenantId] }),
   })
 }

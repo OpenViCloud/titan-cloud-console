@@ -51,8 +51,9 @@ interface Props {
 }
 
 /**
- * One submission is up to three requests: create (new function only), upload, deploy. A function created before a
- * later step failed is kept, and the next submission goes on from it instead of creating a second one.
+ * One submission is up to three requests: create (new function only), upload, deploy. What a failed submission already
+ * made is kept: the next one goes on from the function it created and deploys the version it uploaded, instead of
+ * creating or uploading a second one.
  */
 export function FunctionUploadModal({ open, onOpenChange, target, initial, onDone }: Props) {
   const t = useT()
@@ -69,8 +70,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
   const [code, setCode] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [step, setStep] = useState<Step>('idle')
-  // The function this submission created, kept when a later step failed.
+  // The function and the version this submission made, kept when a later step failed.
   const [createdId, setCreatedId] = useState<string | null>(null)
+  const [uploadedId, setUploadedId] = useState<string | null>(null)
 
   const working = step !== 'idle'
   const creating = target === undefined
@@ -88,6 +90,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     setError('')
     setStep('idle')
     setCreatedId(null)
+    setUploadedId(null)
     onOpenChange(false)
   }
 
@@ -99,6 +102,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     }
     const problem = firstProblem(draft)
     if (problem !== null) return problemText(problem, t)
+    if (uploadedId !== null) return null
     if (code === null) return t.functionForm.codeRequired
     if (code.size > MAX_ZIP_BYTES) return t.functionForm.codeTooLarge
     return null
@@ -113,14 +117,18 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     }
     setError('')
     let functionId = target?.functionId ?? createdId
+    let versionId = uploadedId
     try {
       if (functionId === null) {
         setStep('create')
         functionId = (await createFunction.mutateAsync({ name: name.trim(), clusterId })).functionId
         setCreatedId(functionId)
       }
-      setStep('upload')
-      const { versionId } = await upload.mutateAsync({ functionId, config: toUploadConfig(draft), code: code! })
+      if (versionId === null) {
+        setStep('upload')
+        versionId = (await upload.mutateAsync({ functionId, config: toUploadConfig(draft), code: code! })).versionId
+        setUploadedId(versionId)
+      }
       setStep('deploy')
       await deploy.mutateAsync({ functionId, versionId })
       toast.success(t.functionForm.deployStarted)
@@ -129,8 +137,14 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
       onDone?.(done)
     } catch (err) {
       setStep('idle')
-      const text = functionErrorText(err, t)
-      setError(functionId !== null && creating ? `${t.functionForm.createdNotDeployed(name.trim())} ${text}` : text)
+      const text = functionErrorText(err, t, versionId === null ? 'upload' : 'deploy')
+      if (versionId !== null) {
+        setError(`${t.functionForm.uploadedNotDeployed} ${text}`)
+      } else if (functionId !== null && creating) {
+        setError(`${t.functionForm.createdNotDeployed(name.trim())} ${text}`)
+      } else {
+        setError(text)
+      }
     }
   }
 
@@ -221,7 +235,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
             {draft.env.map((row, i) => (
               <div key={i} className="flex gap-2">
                 <Input
-                  aria-label={t.functionForm.envName}
+                  aria-label={t.functionForm.envNameAt(i + 1)}
                   placeholder={t.functionForm.envName}
                   value={row.name}
                   onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
@@ -229,14 +243,14 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                   className="font-mono text-xs"
                 />
                 <Input
-                  aria-label={t.functionForm.envValue}
+                  aria-label={t.functionForm.envValueAt(i + 1)}
                   placeholder={t.functionForm.envValue}
                   value={row.value}
                   onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
                   disabled={working}
                   className="font-mono text-xs"
                 />
-                <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRow}
+                <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRowAt(i + 1)}
                   onClick={() => set('env', draft.env.filter((_, j) => j !== i))} disabled={working}>
                   <X className="h-4 w-4" />
                 </Button>
@@ -256,7 +270,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
               return (
                 <div key={i} className="flex gap-2">
                   <Input
-                    aria-label={t.functionForm.secretVariable}
+                    aria-label={t.functionForm.secretVariableAt(i + 1)}
                     placeholder={t.functionForm.secretVariable}
                     value={row.envName}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, envName: e.target.value } : r)))}
@@ -264,7 +278,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     className="font-mono text-xs"
                   />
                   <select
-                    aria-label={t.functionForm.secret}
+                    aria-label={t.functionForm.secretAt(i + 1)}
                     className={selectClass}
                     value={row.secret}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, secret: e.target.value, version: 'latest' } : r)))}
@@ -274,7 +288,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     {secrets.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
                   </select>
                   <select
-                    aria-label={t.functionForm.secretVersion}
+                    aria-label={t.functionForm.secretVersionAt(i + 1)}
                     className={selectClass}
                     value={row.version}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, version: e.target.value } : r)))}
@@ -285,7 +299,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                       <option key={v.version} value={String(v.version)}>{t.functionForm.versionOption(v.version)}</option>
                     ))}
                   </select>
-                  <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRow}
+                  <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRowAt(i + 1)}
                     onClick={() => set('secrets', draft.secrets.filter((_, j) => j !== i))} disabled={working}>
                     <X className="h-4 w-4" />
                   </Button>
