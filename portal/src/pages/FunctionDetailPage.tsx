@@ -216,7 +216,8 @@ export function FunctionDetailPage() {
   const [tab, setTab] = useState<Tab>('overview')
   const [uploading, setUploading] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const { data: functions = [], isLoading, isError } = useFunctions()
+  const { data: listed, isLoading, isError } = useFunctions()
+  const functions = listed ?? []
   const { data: clusters = [] } = useFunctionClusters()
   const versionsQuery = useFunctionVersions(functionId)
   const versions = versionsQuery.data ?? []
@@ -225,7 +226,8 @@ export function FunctionDetailPage() {
   if (isLoading) {
     return <div className="h-40 max-w-6xl animate-pulse rounded-xl bg-muted" data-testid="function-detail-skeleton" />
   }
-  if (isError) {
+  // A failed refetch keeps the page it already shows; only a list never read is an error.
+  if (isError && listed === undefined) {
     return <p className="max-w-5xl rounded-lg border border-bad-border bg-bad-soft px-4 py-3 text-sm text-bad">{t.functions.loadFailed}</p>
   }
   const fn = functions.find(x => x.id === functionId)

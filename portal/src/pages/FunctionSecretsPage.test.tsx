@@ -147,4 +147,26 @@ describe('FunctionSecretsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Function secret' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Được dùng bởi' })).toBeInTheDocument()
   })
+
+  it('keeps the value for a retry when the network failed, and clears it once the server answered', async () => {
+    serve()
+    let answer: 'network' | 'refused' = 'network'
+    server.use(http.post('*/v1/tenant/function-secrets', () =>
+      answer === 'network'
+        ? HttpResponse.error()
+        : HttpResponse.json({ status: 409, title: 'refused', code: 'FUNCTION_SECRET_EXISTS' }, { status: 409 })))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Create secret' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'SMTP_PASSWORD')
+    await userEvent.type(within(dialog).getByLabelText('Value'), 'kept-for-retry')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create secret' }))
+    await within(dialog).findByRole('alert')
+    expect(within(dialog).getByLabelText('Value')).toHaveValue('kept-for-retry')
+
+    answer = 'refused'
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create secret' }))
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('A secret with this name already exists'))
+    expect(within(dialog).getByLabelText('Value')).toHaveValue('')
+  })
 })

@@ -16,12 +16,15 @@ export function FunctionsPage() {
   const f = useFormat()
   const navigate = useNavigate()
   const { data: clusters, isLoading: clustersLoading, isError: clustersFailed } = useFunctionClusters()
-  const { data: functions = [], isLoading, isError } = useFunctions()
+  const { data: listed, isLoading, isError } = useFunctions()
+  const functions = listed ?? []
+  // A failed refetch keeps the rows already shown; only a list never read is an error.
+  const listFailed = isError && listed === undefined
   const deleteFunction = useDeleteFunction()
   const [creating, setCreating] = useState(false)
   const [toDelete, setToDelete] = useState<CloudFunction | null>(null)
 
-  if (clustersFailed || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
+  if ((clustersFailed && clusters === undefined) || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functions.title}</h1>
@@ -56,11 +59,11 @@ export function FunctionsPage() {
         </Button>
       </div>
 
-      {isError && (
+      {listFailed && (
         <p className="mb-4 rounded-lg border border-bad-border bg-bad-soft px-4 py-3 text-sm text-bad">{t.functions.loadFailed}</p>
       )}
 
-      {!isError && (
+      {!listFailed && (
         <div className="overflow-hidden rounded-xl border border-border">
           <Table>
             <TableHeader>

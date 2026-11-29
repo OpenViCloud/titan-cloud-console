@@ -235,7 +235,7 @@ describe('FunctionsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('The version was uploaded, but its deploy did not start.')
-    expect(alert).toHaveTextContent('The runtime of this version is not ready where the function runs.')
+    expect(alert).toHaveTextContent('its runtime or its code is not ready where the function runs.')
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
@@ -257,5 +257,47 @@ describe('FunctionsPage', () => {
     expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('1')
     await userEvent.selectOptions(within(dialog).getByLabelText('Secret 1'), 'API')
     expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('latest')
+  })
+
+  it('locks the form once the version is uploaded, so the retry deploys exactly what was uploaded', async () => {
+    withCatalog()
+    server.use(
+      http.post('*/v1/tenant/functions', () => HttpResponse.json({ functionId: 'f9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/versions', () => HttpResponse.json({ versionId: 'v9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/deploy', () =>
+        HttpResponse.json({ status: 422, title: 'busy', code: 'INVALID_STATUS' }, { status: 422 })),
+    )
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    await within(dialog).findByRole('alert')
+    expect(within(dialog).getByLabelText('Runtime')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Handler')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Code (zip)')).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Create and deploy' })).toBeEnabled()
+  })
+
+  it('uploads again when the version it uploaded is gone by the time of the deploy', async () => {
+    withCatalog()
+    let uploads = 0
+    let deploys = 0
+    server.use(
+      http.post('*/v1/tenant/functions', () => HttpResponse.json({ functionId: 'f9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/versions', () => { uploads += 1; return HttpResponse.json({ versionId: `v${uploads}` }, { status: 201 }) }),
+      http.post('*/v1/tenant/functions/f9/deploy', () => {
+        deploys += 1
+        return deploys === 1
+          ? HttpResponse.json({ status: 404, title: 'gone', code: 'FUNCTION_VERSION_NOT_FOUND' }, { status: 404 })
+          : new HttpResponse(null, { status: 202 })
+      }),
+    )
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This version is no longer kept.')
+    expect(within(dialog).getByLabelText('Code (zip)')).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
+    expect(uploads).toBe(2)
   })
 })

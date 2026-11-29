@@ -11,8 +11,8 @@ import {
   Users,
   KeyRound,
   KeySquare,
-  SquareFunction,
   LockKeyhole,
+  SquareFunction,
   User,
   LogOut,
 } from 'lucide-react'

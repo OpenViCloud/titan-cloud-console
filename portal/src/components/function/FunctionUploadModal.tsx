@@ -75,6 +75,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
   const [uploadedId, setUploadedId] = useState<string | null>(null)
 
   const working = step !== 'idle'
+  // Once a version is uploaded, its config and zip are what the next submit deploys: the form locks so no edit is
+  // silently dropped.
+  const locked = working || uploadedId !== null
   const creating = target === undefined
   // MVP: one function cluster (titan-ops features/ovc-function/design.md#function-cluster-ops), so it is not a choice.
   const clusterId = clusters.length > 0 ? clusters[0].id : ''
@@ -100,9 +103,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
       if (trimmed === '') return t.functionForm.nameRequired
       if (trimmed.length > NAME_MAX || !NAME.test(trimmed)) return t.functionForm.nameInvalid
     }
+    if (uploadedId !== null) return null
     const problem = firstProblem(draft)
     if (problem !== null) return problemText(problem, t)
-    if (uploadedId !== null) return null
     if (code === null) return t.functionForm.codeRequired
     if (code.size > MAX_ZIP_BYTES) return t.functionForm.codeTooLarge
     return null
@@ -138,6 +141,12 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     } catch (err) {
       setStep('idle')
       const text = functionErrorText(err, t, versionId === null ? 'upload' : 'deploy')
+      // A version discarded meanwhile cannot be deployed again: the next submit uploads anew.
+      const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code
+      if (code === 'FUNCTION_VERSION_NOT_FOUND') {
+        setUploadedId(null)
+        versionId = null
+      }
       if (versionId !== null) {
         setError(`${t.functionForm.uploadedNotDeployed} ${text}`)
       } else if (functionId !== null && creating) {
@@ -180,7 +189,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                 className={selectClass}
                 value={draft.runtime}
                 onChange={e => set('runtime', e.target.value)}
-                disabled={working}
+                disabled={locked}
               >
                 <option value="">{t.functionForm.selectRuntime}</option>
                 {runtimes.map(r => (
@@ -198,7 +207,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                   placeholder={t.functionForm.handlerPlaceholder}
                   value={draft.handler}
                   onChange={e => set('handler', e.target.value)}
-                  disabled={working}
+                  disabled={locked}
                   aria-describedby="function-handler-hint"
                 />
                 <p id="function-handler-hint" className="text-xs text-faint">{t.functionForm.handlerHint}</p>
@@ -211,7 +220,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                 className={selectClass}
                 value={draft.memoryMiB}
                 onChange={e => set('memoryMiB', Number(e.target.value))}
-                disabled={working}
+                disabled={locked}
               >
                 {MEMORY_SIZES_MIB.map(mib => <option key={mib} value={mib}>{t.functionForm.memoryOption(mib)}</option>)}
               </select>
@@ -225,7 +234,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                 max={300}
                 value={draft.timeoutSeconds}
                 onChange={e => set('timeoutSeconds', Number(e.target.value))}
-                disabled={working}
+                disabled={locked}
               />
             </div>
           </div>
@@ -239,7 +248,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                   placeholder={t.functionForm.envName}
                   value={row.name}
                   onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
-                  disabled={working}
+                  disabled={locked}
                   className="font-mono text-xs"
                 />
                 <Input
@@ -247,16 +256,16 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                   placeholder={t.functionForm.envValue}
                   value={row.value}
                   onChange={e => set('env', draft.env.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
-                  disabled={working}
+                  disabled={locked}
                   className="font-mono text-xs"
                 />
                 <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRowAt(i + 1)}
-                  onClick={() => set('env', draft.env.filter((_, j) => j !== i))} disabled={working}>
+                  onClick={() => set('env', draft.env.filter((_, j) => j !== i))} disabled={locked}>
                   <X className="h-4 w-4" />
                 </Button>
               </div>
             ))}
-            <Button type="button" variant="ghost" onClick={() => set('env', [...draft.env, { name: '', value: '' }])} disabled={working}>
+            <Button type="button" variant="ghost" onClick={() => set('env', [...draft.env, { name: '', value: '' }])} disabled={locked}>
               <Plus className="h-4 w-4" />
               {t.functionForm.addEnv}
             </Button>
@@ -274,7 +283,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     placeholder={t.functionForm.secretVariable}
                     value={row.envName}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, envName: e.target.value } : r)))}
-                    disabled={working}
+                    disabled={locked}
                     className="font-mono text-xs"
                   />
                   <select
@@ -282,7 +291,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     className={selectClass}
                     value={row.secret}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, secret: e.target.value, version: 'latest' } : r)))}
-                    disabled={working}
+                    disabled={locked}
                   >
                     <option value="">{t.functionForm.selectSecret}</option>
                     {secrets.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
@@ -292,7 +301,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     className={selectClass}
                     value={row.version}
                     onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, version: e.target.value } : r)))}
-                    disabled={working}
+                    disabled={locked}
                   >
                     <option value="latest">{t.functionForm.latest}</option>
                     {(picked?.versions ?? []).map(v => (
@@ -300,14 +309,14 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                     ))}
                   </select>
                   <Button type="button" variant="ghost" size="icon" aria-label={t.functionForm.removeRowAt(i + 1)}
-                    onClick={() => set('secrets', draft.secrets.filter((_, j) => j !== i))} disabled={working}>
+                    onClick={() => set('secrets', draft.secrets.filter((_, j) => j !== i))} disabled={locked}>
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
               )
             })}
             {secrets.length > 0 && (
-              <Button type="button" variant="ghost" disabled={working}
+              <Button type="button" variant="ghost" disabled={locked}
                 onClick={() => set('secrets', [...draft.secrets, { envName: '', secret: '', version: 'latest' }])}>
                 <Plus className="h-4 w-4" />
                 {t.functionForm.addSecret}
@@ -322,7 +331,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
               placeholder={t.functionForm.schedulePlaceholder}
               value={draft.schedule}
               onChange={e => set('schedule', e.target.value)}
-              disabled={working}
+              disabled={locked}
               className="font-mono text-xs"
               aria-describedby="function-schedule-hint"
             />
@@ -336,7 +345,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
               type="file"
               accept=".zip,application/zip"
               onChange={e => setCode(e.target.files?.[0] ?? null)}
-              disabled={working}
+              disabled={locked}
               aria-describedby="function-code-hint"
               className="block w-full text-sm text-soft-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm"
             />

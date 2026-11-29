@@ -40,8 +40,8 @@ function valueProblem(value: string, t: Messages): string | null {
   return null
 }
 
-// The value field: multi-line so a PEM key fits, masked while typed where the browser supports -webkit-text-security
-// (Chromium, Safari; elsewhere it shows), never filled from anything the portal kept.
+// The value field: multi-line so a PEM key fits, masked while typed in a browser that supports -webkit-text-security
+// (one that does not shows the text), never filled from anything the portal kept.
 function ValueField({ id, value, onChange, disabled }: { id: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
   return (
     <textarea
@@ -97,9 +97,11 @@ function SecretDialog({ open, onOpenChange, secret }: { open: boolean; onOpenCha
       }
       close()
     } catch (err) {
-      // An answer clears the value. No answer (the network failed) keeps it, with the Idempotency-Key, so a retry sends
-      // the same request again and replays the first answer instead of failing on a different body under that key.
-      if ((err as AxiosError).response !== undefined) {
+      // An answer clears the value. No answer (the network failed, or the first request still runs:
+      // IDEMPOTENCY_IN_PROGRESS) keeps it, with the Idempotency-Key, so a retry sends the same request again and replays
+      // the first answer instead of failing on a different body under that key (lib/idempotency.ts).
+      const res = (err as AxiosError<{ code?: string }>).response
+      if (res !== undefined && res.data?.code !== 'IDEMPOTENCY_IN_PROGRESS') {
         setValue('')
         create.reset()
         addVersion.reset()
@@ -148,12 +150,15 @@ export function FunctionSecretsPage() {
   const t = useT()
   const f = useFormat()
   const { data: clusters, isLoading: clustersLoading, isError: clustersFailed } = useFunctionClusters()
-  const { data: secrets = [], isLoading, isError } = useFunctionSecrets()
+  const { data: listed, isLoading, isError } = useFunctionSecrets()
+  const secrets = listed ?? []
+  // A failed refetch keeps the rows already shown; only a list never read is an error.
+  const listFailed = isError && listed === undefined
   const remove = useDeleteFunctionSecret()
   const [dialog, setDialog] = useState<{ secret: FunctionSecret | null } | null>(null)
   const [toDelete, setToDelete] = useState<FunctionSecret | null>(null)
 
-  if (clustersFailed || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
+  if ((clustersFailed && clusters === undefined) || (!clustersLoading && (clusters === undefined || clusters.length === 0))) {
     return (
       <div className="max-w-5xl">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{t.functionSecrets.title}</h1>
@@ -189,11 +194,11 @@ export function FunctionSecretsPage() {
         </Button>
       </div>
 
-      {isError && (
+      {listFailed && (
         <p className="mb-4 rounded-lg border border-bad-border bg-bad-soft px-4 py-3 text-sm text-bad">{t.functionSecrets.loadFailed}</p>
       )}
 
-      {!isError && (
+      {!listFailed && (
         <div className="overflow-hidden rounded-xl border border-border">
           <Table>
             <TableHeader>
