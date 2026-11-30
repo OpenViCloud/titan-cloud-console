@@ -302,7 +302,7 @@ export const en = {
     memory: 'Memory',
     memoryOption: (mib: number) => `${mib} MiB`,
     sizeOption: (mib: number, vcpu: string, price: string) => `${mib} MiB · ${vcpu} vCPU · ${price} per hour alive`,
-    sizeHint: 'You pay for each hour an instance of your function is alive, at the price of its size; a function with no instance costs nothing.',
+    sizeHint: 'You pay for the time an instance of your function is alive, at the price per hour of its size; a function with no instance costs nothing.',
     timeout: 'Timeout (seconds)',
     env: 'Environment variables',
     envName: 'Name',

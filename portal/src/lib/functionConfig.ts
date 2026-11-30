@@ -140,6 +140,14 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
 }
 
 /**
+ * The size a stored memory is offered as: itself when it is one of the sizes, else the smallest size that holds it (a
+ * version made before the sizes may hold another multiple of 128), so the form never shows one size and sends another.
+ */
+export function sizeFor(memoryMiB: number): number {
+  return MEMORY_SIZES_MIB.find(size => size >= memoryMiB) ?? MEMORY_SIZES_MIB[MEMORY_SIZES_MIB.length - 1]
+}
+
+/**
  * A new version starts from what the latest one holds, each secret at Latest: a new version is how a function gets a
  * secret's new value (titan-ops features/ovc-function/design.md#function-secrets), so keeping the old number would hide it.
  */
@@ -155,7 +163,7 @@ export function draftFromVersion(version: {
   return {
     runtime: version.runtime,
     handler: version.handler ?? '',
-    memoryMiB: version.memoryMiB,
+    memoryMiB: sizeFor(version.memoryMiB),
     timeoutSeconds: version.timeoutSeconds,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
     secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: 'latest' })),

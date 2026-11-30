@@ -162,7 +162,7 @@ describe('FunctionsPage', () => {
     const dialog = await screen.findByRole('dialog')
 
     const memory = within(dialog).getByLabelText('Bộ nhớ')
-    expect(await within(memory).findByRole('option', { name: '512 MiB · 0.5 vCPU · 60 ₫ mỗi giờ chạy' })).toBeInTheDocument()
+    expect(await within(memory).findByRole('option', { name: '512 MiB · 0,5 vCPU · 60 ₫ mỗi giờ hoạt động' })).toBeInTheDocument()
   })
 
   it('asks no handler for Go', async () => {

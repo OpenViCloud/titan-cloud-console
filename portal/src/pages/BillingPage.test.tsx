@@ -96,8 +96,11 @@ describe('BillingPage', () => {
     expect(screen.getByText('db-01')).toBeInTheDocument()
   })
 
-  it('shows no function table for a tenant that ran no function, and none for a host that sends no function field', async () => {
-    server.use(http.get('*/v1/tenant/billing/summary', () => HttpResponse.json(summary())))
+  it.each([
+    ['a tenant that ran no function', { functionCost: 0, perFunction: [] }],
+    ['a host that sends no function field', {}],
+  ])('shows no function table for %s', async (_name, fields) => {
+    server.use(http.get('*/v1/tenant/billing/summary', () => HttpResponse.json(summary(fields))))
     renderWithProviders(<BillingPage />)
     await waitFor(() => expect(screen.getByText('db-01')).toBeInTheDocument())
     expect(screen.queryByRole('columnheader', { name: 'Function' })).not.toBeInTheDocument()

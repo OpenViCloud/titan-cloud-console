@@ -232,16 +232,17 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                 value={draft.memoryMiB}
                 onChange={e => set('memoryMiB', Number(e.target.value))}
                 disabled={locked}
+                aria-describedby="function-memory-hint"
               >
                 {sizeOptions(sizes).map(size => (
                   <option key={size.memoryMiB} value={size.memoryMiB}>
                     {size.pricePerHour === null
                       ? t.functionForm.memoryOption(size.memoryMiB)
-                      : t.functionForm.sizeOption(size.memoryMiB, String(size.cpuMillicores / 1000), f.rate(size.pricePerHour))}
+                      : t.functionForm.sizeOption(size.memoryMiB, f.vcpu(size.cpuMillicores), f.rate(size.pricePerHour))}
                   </option>
                 ))}
               </select>
-              <p className="text-xs text-faint">{t.functionForm.sizeHint}</p>
+              <p id="function-memory-hint" className="text-xs text-faint">{t.functionForm.sizeHint}</p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="function-timeout" className={fieldClass}>{t.functionForm.timeout}</label>

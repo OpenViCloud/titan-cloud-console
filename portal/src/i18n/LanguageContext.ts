@@ -8,6 +8,7 @@ import {
   formatMoney,
   formatMonth,
   formatRate,
+  formatVcpu,
   formatShortDate,
   formatSignedMoney,
   formatTime,
@@ -56,6 +57,7 @@ export interface Format {
   money: (amount: number, currency?: string) => string
   signedMoney: (amount: number, currency?: string) => string
   rate: (rate: number, currency?: string) => string
+  vcpu: (millicores: number) => string
   date: (iso: string) => string
   shortDate: (iso: string) => string
   month: (year: number, month: number) => string
@@ -68,6 +70,7 @@ export function formatFor(lang: Lang): Format {
     money: (amount, currency) => formatMoney(amount, lang, currency),
     signedMoney: (amount, currency) => formatSignedMoney(amount, lang, currency),
     rate: (rate, currency) => formatRate(rate, lang, currency),
+    vcpu: millicores => formatVcpu(millicores, lang),
     date: iso => formatDate(iso, lang),
     shortDate: iso => formatShortDate(iso, lang),
     month: (year, month) => formatMonth(year, month, lang),
