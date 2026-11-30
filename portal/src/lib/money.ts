@@ -29,6 +29,11 @@ export function formatRate(rate: number, lang: Lang, currency = 'VND'): string {
   return `${currency} ${rate.toFixed(6)}`
 }
 
+// A CPU in millicores as the vCPUs of a size, with the decimal mark of the language (0.5 in English, 0,5 in Vietnamese).
+export function formatVcpu(millicores: number, lang: Lang): string {
+  return (millicores / 1000).toLocaleString(NUMBER_LOCALE[lang], { maximumFractionDigits: 3 })
+}
+
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0')
 }

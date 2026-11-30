@@ -69,6 +69,24 @@ export function useFunctionClusters() {
   })
 }
 
+export interface FunctionSize {
+  memoryMiB: number
+  cpuMillicores: number
+  // VND for each hour an instance of this size is alive (titan-ops features/ovc-function/design.md#function-billing).
+  pricePerHour: number
+}
+
+/** The sizes a function takes, with what an hour of a live instance costs. */
+export function useFunctionSizes() {
+  const { tenantId } = useTenant()
+  return useQuery({
+    queryKey: ['function-sizes', tenantId],
+    queryFn: () => api.get<FunctionSize[]>('/v1/function-sizes').then(r => r.data),
+    enabled: !!tenantId,
+    staleTime: CATALOG_STALE_MS,
+  })
+}
+
 /** The runtimes a new version may be packed on today. */
 export function useFunctionRuntimes() {
   const { tenantId } = useTenant()

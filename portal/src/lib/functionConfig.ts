@@ -4,7 +4,9 @@
 // named before 50 MiB go up; the server still has the last word.
 
 export const MAX_ZIP_BYTES = 50 * 1024 * 1024
-export const MEMORY_SIZES_MIB = Array.from({ length: 16 }, (_, i) => (i + 1) * 128)
+// The five sizes a function takes; the form lists what GET /v1/function-sizes sends and falls back to these
+// while it loads (titan-ops features/ovc-function/design.md#function-billing).
+export const MEMORY_SIZES_MIB = [128, 256, 512, 1024, 2048]
 export const MIN_TIMEOUT_SECONDS = 1
 export const MAX_TIMEOUT_SECONDS = 300
 export const DEFAULT_MEMORY_MIB = 128
@@ -138,6 +140,16 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
 }
 
 /**
+ * The size a stored memory is offered as: itself when it is one of the sizes, else the smallest size that holds it (a
+ * version made before the sizes may hold another multiple of 128), so the form never shows one size and sends another.
+ */
+export function sizeFor(memoryMiB: number): number {
+  // A memory that is no number (a malformed answer) is the default size, not the largest and dearest one.
+  if (!Number.isFinite(memoryMiB)) return DEFAULT_MEMORY_MIB
+  return MEMORY_SIZES_MIB.find(size => size >= memoryMiB) ?? MEMORY_SIZES_MIB[MEMORY_SIZES_MIB.length - 1]
+}
+
+/**
  * A new version starts from what the latest one holds, each secret at Latest: a new version is how a function gets a
  * secret's new value (titan-ops features/ovc-function/design.md#function-secrets), so keeping the old number would hide it.
  */
@@ -153,7 +165,7 @@ export function draftFromVersion(version: {
   return {
     runtime: version.runtime,
     handler: version.handler ?? '',
-    memoryMiB: version.memoryMiB,
+    memoryMiB: sizeFor(version.memoryMiB),
     timeoutSeconds: version.timeoutSeconds,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
     secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: 'latest' })),

@@ -67,6 +67,72 @@ describe('BillingPage', () => {
     await waitFor(() => expect(screen.getByText('No usage this month')).toBeInTheDocument())
   })
 
+  // The functions a tenant ran are billed on the invoice, so the page shows them: what each function (at each size)
+  // cost, and the total that already counts them (titan-ops features/ovc-function/design.md#function-billing).
+  it('shows what each function cost, apart from the VMs, and a total that includes them', async () => {
+    server.use(
+      http.get('*/v1/tenant/billing/summary', () =>
+        HttpResponse.json(
+          summary({
+            totalCost: 66600 + 5100,
+            functionCost: 5100,
+            perFunction: [
+              { resourceId: 'f-api-1024', name: 'api (1024 MiB)', totalCost: 4100 },
+              { resourceId: 'f-cron-128', name: 'nightly (128 MiB)', totalCost: 1000 },
+            ],
+          }),
+        ),
+      ),
+    )
+    renderWithProviders(<BillingPage />)
+
+    await waitFor(() => expect(screen.getByText('71,700 ₫')).toBeInTheDocument())
+    expect(screen.getByRole('columnheader', { name: 'Function' })).toBeInTheDocument()
+    expect(screen.getByText('api (1024 MiB)')).toBeInTheDocument()
+    expect(screen.getByText('4,100 ₫')).toBeInTheDocument()
+    expect(screen.getByText('nightly (128 MiB)')).toBeInTheDocument()
+    expect(screen.getByText('1,000 ₫')).toBeInTheDocument()
+    // the VM rows are still there, in their own table
+    expect(screen.getByText('db-01')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a tenant that ran no function', { functionCost: 0, perFunction: [] }],
+    ['a host that sends no function field', {}],
+  ])('shows no function table for %s', async (_name, fields) => {
+    server.use(http.get('*/v1/tenant/billing/summary', () => HttpResponse.json(summary(fields))))
+    renderWithProviders(<BillingPage />)
+    await waitFor(() => expect(screen.getByText('db-01')).toBeInTheDocument())
+    expect(screen.queryByRole('columnheader', { name: 'Function' })).not.toBeInTheDocument()
+  })
+
+  it('does not say there is no usage when only functions ran', async () => {
+    server.use(
+      http.get('*/v1/tenant/billing/summary', () =>
+        HttpResponse.json(
+          summary({
+            totalCost: 4100,
+            perVm: [],
+            functionCost: 4100,
+            perFunction: [{ resourceId: 'f-api-1024', name: 'api (1024 MiB)', totalCost: 4100 }],
+          }),
+        ),
+      ),
+    )
+    renderWithProviders(<BillingPage />)
+    await waitFor(() => expect(screen.getByText('api (1024 MiB)')).toBeInTheDocument())
+    expect(screen.queryByText('No usage this month')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Virtual Machine' })).not.toBeInTheDocument()
+  })
+
+  it('says in Vietnamese that usage appears once VMs or functions run', async () => {
+    server.use(
+      http.get('*/v1/tenant/billing/summary', () => HttpResponse.json(summary({ totalCost: 0, perVm: [] }))),
+    )
+    renderWithProviders(<BillingPage />, { lang: 'vi' })
+    expect(await screen.findByText('Mức sử dụng sẽ hiện khi có VM hoặc function đang chạy')).toBeInTheDocument()
+  })
+
   // AT-UI-B05 — month navigation previous month
   it('navigates to previous month when ← clicked', async () => {
     let calledMonth = ''
