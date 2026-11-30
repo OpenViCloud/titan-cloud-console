@@ -36,6 +36,8 @@ export function BillingPage() {
   const isCurrentMonth = month === today
 
   const { data, isLoading, isError, error } = useBillingSummary(month)
+  // The functions the tenant ran, each at its size: its own table, so a tenant with functions and no VM does not read "no usage".
+  const perFunction = data?.perFunction ?? []
   // A month whose first day is more than 90 days back: its first usage records may already be deleted, while the
   // invoice keeps the amounts (titan-ops features/billing/metering/design.md#usage-retention).
   const isExpired = (error as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'USAGE_PERIOD_EXPIRED'
@@ -108,51 +110,76 @@ export function BillingPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-border overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t.usage.virtualMachine}</TableHead>
-                  <TableHead className="text-right">{t.usage.cost}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  Array.from({ length: 3 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell>
-                        <div className="h-3 w-32 bg-muted rounded animate-pulse" />
-                      </TableCell>
-                      <TableCell>
-                        <div className="h-3 w-16 bg-muted rounded animate-pulse ml-auto" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : data?.perVm.length === 0 ? (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={2} className="py-16 text-center">
-                      <div className="flex flex-col items-center gap-2">
-                        <div className="w-10 h-10 rounded-lg border border-border flex items-center justify-center text-faint mb-1">
-                          <ReceiptText className="w-5 h-5" strokeWidth={1.5} />
-                        </div>
-                        <p className="text-[13px] text-faint font-medium">{t.usage.empty}</p>
-                        <p className="text-xs text-faint">{t.usage.emptyHint}</p>
-                      </div>
-                    </TableCell>
+          {(isLoading || perFunction.length === 0 || (data?.perVm.length ?? 0) > 0) && (
+            <div className="rounded-xl border border-border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t.usage.virtualMachine}</TableHead>
+                    <TableHead className="text-right">{t.usage.cost}</TableHead>
                   </TableRow>
-                ) : (
-                  data?.perVm.map(vm => (
-                    <TableRow key={vm.vmId}>
-                      <TableCell className="font-medium text-foreground">{vm.vmName}</TableCell>
-                      <TableCell className="text-right text-soft-foreground font-mono text-sm">
-                        {f.money(vm.totalCost, data?.currency ?? 'VND')}
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    Array.from({ length: 3 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell>
+                          <div className="h-3 w-32 bg-muted rounded animate-pulse" />
+                        </TableCell>
+                        <TableCell>
+                          <div className="h-3 w-16 bg-muted rounded animate-pulse ml-auto" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : data?.perVm.length === 0 ? (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={2} className="py-16 text-center">
+                        <div className="flex flex-col items-center gap-2">
+                          <div className="w-10 h-10 rounded-lg border border-border flex items-center justify-center text-faint mb-1">
+                            <ReceiptText className="w-5 h-5" strokeWidth={1.5} />
+                          </div>
+                          <p className="text-[13px] text-faint font-medium">{t.usage.empty}</p>
+                          <p className="text-xs text-faint">{t.usage.emptyHint}</p>
+                        </div>
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  ) : (
+                    data?.perVm.map(vm => (
+                      <TableRow key={vm.vmId}>
+                        <TableCell className="font-medium text-foreground">{vm.vmName}</TableCell>
+                        <TableCell className="text-right text-soft-foreground font-mono text-sm">
+                          {f.money(vm.totalCost, data?.currency ?? 'VND')}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {perFunction.length > 0 && (
+            <div className="rounded-xl border border-border overflow-hidden mt-4">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t.usage.function}</TableHead>
+                    <TableHead className="text-right">{t.usage.cost}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {perFunction.map(fn => (
+                    <TableRow key={fn.resourceId}>
+                      <TableCell className="font-medium text-foreground">{fn.name}</TableCell>
+                      <TableCell className="text-right text-soft-foreground font-mono text-sm">
+                        {f.money(fn.totalCost, data?.currency ?? 'VND')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </>
       )}
     </div>

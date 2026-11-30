@@ -4,7 +4,9 @@
 // named before 50 MiB go up; the server still has the last word.
 
 export const MAX_ZIP_BYTES = 50 * 1024 * 1024
-export const MEMORY_SIZES_MIB = Array.from({ length: 16 }, (_, i) => (i + 1) * 128)
+// The five sizes a function takes; the form lists what GET /v1/function-sizes sends and falls back to these
+// while it loads (titan-ops features/ovc-function/design.md#function-billing).
+export const MEMORY_SIZES_MIB = [128, 256, 512, 1024, 2048]
 export const MIN_TIMEOUT_SECONDS = 1
 export const MAX_TIMEOUT_SECONDS = 300
 export const DEFAULT_MEMORY_MIB = 128

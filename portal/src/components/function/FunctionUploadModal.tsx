@@ -7,7 +7,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  useCreateFunction, useDeployFunction, useFunctionClusters, useFunctionRuntimes, useUploadFunctionVersion,
+  useCreateFunction, useDeployFunction, useFunctionClusters, useFunctionRuntimes, useFunctionSizes, useUploadFunctionVersion, type FunctionSize,
 } from '@/hooks/useFunctions'
 import { useFunctionSecrets } from '@/hooks/useFunctionSecrets'
 import {
@@ -23,6 +23,17 @@ const NAME_MAX = 100
 const fieldClass = 'text-[13px] font-medium text-soft-foreground'
 const selectClass =
   'h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-40'
+
+/**
+ * The sizes the form lists: what the server sends, smallest first. While it has not answered (or a host answers nothing)
+ * the five sizes show with no price, so the form never offers a memory the server refuses.
+ */
+function sizeOptions(sizes: FunctionSize[] | undefined): { memoryMiB: number; cpuMillicores: number; pricePerHour: number | null }[] {
+  if (sizes && sizes.length > 0) {
+    return [...sizes].sort((a, b) => a.memoryMiB - b.memoryMiB)
+  }
+  return MEMORY_SIZES_MIB.map(memoryMiB => ({ memoryMiB, cpuMillicores: 0, pricePerHour: null }))
+}
 
 function problemText(problem: ConfigProblem, t: Messages): string {
   switch (problem.kind) {
@@ -60,6 +71,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
   const f = useFormat()
   const { data: clusters = [] } = useFunctionClusters()
   const { data: runtimes = [] } = useFunctionRuntimes()
+  const { data: sizes } = useFunctionSizes()
   const { data: secrets = [] } = useFunctionSecrets()
   const createFunction = useCreateFunction()
   const upload = useUploadFunctionVersion()
@@ -221,8 +233,15 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
                 onChange={e => set('memoryMiB', Number(e.target.value))}
                 disabled={locked}
               >
-                {MEMORY_SIZES_MIB.map(mib => <option key={mib} value={mib}>{t.functionForm.memoryOption(mib)}</option>)}
+                {sizeOptions(sizes).map(size => (
+                  <option key={size.memoryMiB} value={size.memoryMiB}>
+                    {size.pricePerHour === null
+                      ? t.functionForm.memoryOption(size.memoryMiB)
+                      : t.functionForm.sizeOption(size.memoryMiB, String(size.cpuMillicores / 1000), f.rate(size.pricePerHour))}
+                  </option>
+                ))}
               </select>
+              <p className="text-xs text-faint">{t.functionForm.sizeHint}</p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="function-timeout" className={fieldClass}>{t.functionForm.timeout}</label>

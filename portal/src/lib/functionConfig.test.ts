@@ -123,9 +123,8 @@ describe('draftFromVersion', () => {
 })
 
 describe('MEMORY_SIZES_MIB', () => {
-  it('is 128 to 2048 in steps of 128', () => {
-    expect(MEMORY_SIZES_MIB[0]).toBe(128)
-    expect(MEMORY_SIZES_MIB.at(-1)).toBe(2048)
-    expect(MEMORY_SIZES_MIB).toHaveLength(16)
+  it('is the five sizes a function takes, 128 to 2048 MiB', () => {
+    expect(MEMORY_SIZES_MIB).toEqual([128, 256, 512, 1024, 2048])
+    expect(MEMORY_SIZES_MIB).toContain(DEFAULT_MEMORY_MIB)
   })
 })
