@@ -133,6 +133,9 @@ describe('sizeFor', () => {
   it('keeps a size and lifts any other memory to the smallest size that holds it', () => {
     expect([128, 256, 512, 1024, 2048].map(sizeFor)).toEqual([128, 256, 512, 1024, 2048])
     expect([384, 640, 768, 1536, 100, 129].map(sizeFor)).toEqual([512, 1024, 1024, 2048, 128, 256])
+    expect([0, -5].map(sizeFor)).toEqual([128, 128])
+    expect(sizeFor(4096)).toBe(2048)
+    expect(sizeFor(Number.NaN)).toBe(DEFAULT_MEMORY_MIB)
   })
 
   it('draftFromVersion offers a version made before the sizes as a size, not as its old memory', () => {

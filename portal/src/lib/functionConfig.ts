@@ -144,6 +144,8 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
  * version made before the sizes may hold another multiple of 128), so the form never shows one size and sends another.
  */
 export function sizeFor(memoryMiB: number): number {
+  // A memory that is no number (a malformed answer) is the default size, not the largest and dearest one.
+  if (!Number.isFinite(memoryMiB)) return DEFAULT_MEMORY_MIB
   return MEMORY_SIZES_MIB.find(size => size >= memoryMiB) ?? MEMORY_SIZES_MIB[MEMORY_SIZES_MIB.length - 1]
 }
 
