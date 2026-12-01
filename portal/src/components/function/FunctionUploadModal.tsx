@@ -162,7 +162,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
       onDone?.(done)
     } catch (err) {
       setStep('idle')
-      const text = functionErrorText(err, t, versionId === null ? 'upload' : 'deploy')
+      const text = functionErrorText(err, t, versionId !== null ? 'deploy' : keepCode ? 'keep' : 'upload')
       // A version discarded meanwhile cannot be deployed: the next submit uploads anew.
       const errCode = (err as { response?: { data?: { code?: string } } }).response?.data?.code
       if (errCode === 'FUNCTION_VERSION_NOT_FOUND' && versionId === null && keepCode) {
@@ -171,9 +171,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
         setError(t.functionForm.sourceGoneRetry)
       } else if (errCode === 'FUNCTION_VERSION_NOT_FOUND') {
         setUploadedId(null)
-        setError(t.functionForm.versionGoneRetry)
+        setError(keepCode ? t.functionForm.madeGoneRetry : t.functionForm.versionGoneRetry)
       } else if (versionId !== null) {
-        setError(`${t.functionForm.uploadedNotDeployed} ${text}`)
+        setError(`${keepCode ? t.functionForm.madeNotDeployed : t.functionForm.uploadedNotDeployed} ${text}`)
       } else if (functionId !== null && creating) {
         setError(`${t.functionForm.createdNotDeployed(name.trim())} ${text}`)
       } else {

@@ -252,7 +252,7 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByRole('button', { name: 'Create version and deploy' })).toBeInTheDocument()
   })
 
-  it('says the version whose code it kept is gone, keeps what was typed, and moves to the zip', async () => {
+  it('says the version whose code it kept is gone, keeps the form as it was, and moves to the zip', async () => {
     serve()
     server.use(
       http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
@@ -267,6 +267,53 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByRole('radio', { name: 'Upload a new zip' })).toBeChecked()
     expect(within(dialog).getByLabelText('Memory')).toHaveValue('512')
     expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
+  })
+
+  it('says, in keep mode, that the code of that version could not be read, and offers the zip as the way out', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () =>
+        HttpResponse.json({ status: 503, title: 'The zip of version 2 is gone.', code: 'FUNCTION_ARTIFACT_UNAVAILABLE' }, { status: 503 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The code of that version could not be read right now. Try again, or upload a zip instead.')
+    expect(within(dialog).getByRole('radio', { name: 'Keep the code of version 2' })).toBeChecked()
+  })
+
+  it('says, in keep mode, that the code of that version does not fit, not that a zip was refused', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () =>
+        HttpResponse.json({ status: 422, title: 'The zip has no bootstrap.', code: 'FUNCTION_CODE_INVALID' }, { status: 422 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('The code of that version does not fit this runtime or handler: The zip has no bootstrap.')
+    expect(alert).not.toHaveTextContent('The zip was refused')
+  })
+
+  it('says, in keep mode, that the version was made but its deploy did not start, not that it was uploaded', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({ versionId: 'v3' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f1/deploy', () => HttpResponse.json({ status: 409, title: 'Busy.', code: 'INVALID_STATUS' }, { status: 409 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('The version was made, but its deploy did not start. Submit again to deploy it.')
+    expect(alert).not.toHaveTextContent('uploaded')
   })
 
   it('reads the choice of code in Vietnamese', async () => {
