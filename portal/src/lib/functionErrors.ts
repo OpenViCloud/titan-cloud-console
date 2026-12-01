@@ -6,7 +6,7 @@ import type { Messages } from '@/i18n/en'
 // the API's words. Both follow the portal's own sentence, so the customer sees what to fix. `step` tells the runtime
 // refusal of an upload (no longer takes versions) from a deploy's (its runtime not available on the function's cluster, or
 // its image missing from the registry). `keep` is an upload with no zip, the code of an earlier version taken instead: the
-// zip was not sent, so a refusal of the code or a store that cannot give it back is worded about that version.
+// zip was not sent, so a refusal of the code, or a store that cannot handle it, is worded about that version.
 export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'deploy' | 'keep' = 'upload'): string {
   const res = (err as AxiosError<{ code?: string; title?: string }>).response
   if (res === undefined) {

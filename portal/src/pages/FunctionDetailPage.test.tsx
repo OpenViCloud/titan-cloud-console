@@ -269,7 +269,7 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
   })
 
-  it('says, in keep mode, that the code of that version could not be read, and offers the zip as the way out', async () => {
+  it('says, in keep mode, that the code store could not handle the code of that version, and offers the zip as the way out', async () => {
     serve()
     server.use(
       http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
@@ -280,7 +280,7 @@ describe('FunctionDetailPage', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The code of that version could not be read right now. Try again, or upload a zip instead.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The code store could not handle the code of that version right now. Try again, or upload a zip instead.')
     expect(within(dialog).getByRole('radio', { name: 'Keep the code of version 2' })).toBeChecked()
   })
 

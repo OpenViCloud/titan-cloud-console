@@ -360,7 +360,7 @@ export const vi: Messages = {
   functionErrors: {
     codeInvalid: 'File zip bị từ chối',
     keptCodeInvalid: 'Code của phiên bản đó không hợp với runtime hoặc handler này',
-    keptCodeUnavailable: 'Chưa đọc được code của phiên bản đó. Hãy thử lại, hoặc tải lên một file zip.',
+    keptCodeUnavailable: 'Kho code chưa xử lý được code của phiên bản đó. Hãy thử lại, hoặc tải lên một file zip.',
     codeTooLarge: 'File zip lớn hơn 50 MiB',
     runtimeNotUsable: 'Runtime này không nhận phiên bản mới ở đây. Hãy chọn runtime khác.',
     runtimeNotReady: 'Không deploy được phiên bản này: runtime của nó không khả dụng ở nơi function chạy, hoặc code của nó bị thiếu.',
