@@ -362,7 +362,7 @@ export const en = {
   functionErrors: {
     codeInvalid: 'The zip was refused',
     keptCodeInvalid: 'The code of that version does not fit this runtime or handler',
-    keptCodeUnavailable: 'The code store could not handle the code of that version right now. Try again, or upload a zip instead.',
+    keptCodeUnavailable: 'The code of that version could not be handled right now. Please try again.',
     codeTooLarge: 'The zip is over 50 MiB',
     runtimeNotUsable: 'This runtime cannot take new versions here. Pick another one.',
     runtimeNotReady: 'This version cannot be deployed: its runtime is not available where the function runs, or its code is missing.',
