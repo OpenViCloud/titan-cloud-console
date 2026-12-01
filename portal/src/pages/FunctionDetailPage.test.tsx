@@ -171,6 +171,7 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByLabelText('Memory')).toHaveValue('512')
     expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
     expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('latest')
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Upload a new zip' }))
     await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), new File([new Uint8Array(5)], 'v3.zip', { type: 'application/zip' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Upload and deploy' }))
 
@@ -185,6 +186,97 @@ describe('FunctionDetailPage', () => {
       runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
       env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
     })
+  })
+
+  async function readConfig(form: FormData): Promise<Record<string, unknown>> {
+    const text = await new Promise<string>(resolve => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.readAsText(form.get('config') as Blob)
+    })
+    return JSON.parse(text)
+  }
+
+  async function openTheVersionDialog(lang: 'en' | 'vi' = 'en') {
+    renderPage(lang)
+    await screen.findByRole('region', { name: lang === 'en' ? 'Details' : 'Chi tiết' })
+    await waitFor(() => expect(screen.getByRole('button', { name: lang === 'en' ? 'Upload new version' : 'Tải lên phiên bản mới' })).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: lang === 'en' ? 'Upload new version' : 'Tải lên phiên bản mới' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('keeps the code of the latest version by default: no zip is asked for or sent, the request names the version, then it deploys', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({ versionId: 'v3' }, { status: 201 })),
+    )
+    let deployed: unknown
+    server.use(http.post('*/v1/tenant/functions/f1/deploy', async ({ request }) => {
+      deployed = await request.json()
+      return new HttpResponse(null, { status: 202 })
+    }))
+    const post = vi.spyOn(api, 'post')
+    const dialog = await openTheVersionDialog()
+
+    expect(within(dialog).getByRole('radio', { name: 'Keep the code of version 2' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: 'Upload a new zip' })).not.toBeChecked()
+    expect(within(dialog).queryByLabelText('Code (zip)')).not.toBeInTheDocument()
+    await userEvent.clear(within(dialog).getByLabelText('Value of variable 1'))
+    await userEvent.type(within(dialog).getByLabelText('Value of variable 1'), 'debug')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    await waitFor(() => expect(deployed).toEqual({ versionId: 'v3' }))
+    const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f1/versions')![1] as FormData
+    expect(form.get('code')).toBeNull()
+    expect(await readConfig(form)).toEqual({
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+      env: { LOG_LEVEL: 'debug' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
+      fromVersionId: 'v2',
+    })
+  })
+
+  it('asks for a zip, and sends it as before, once a new zip is chosen', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])))
+    const post = vi.spyOn(api, 'post')
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Upload a new zip' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload and deploy' }))
+
+    expect(await within(dialog).findByText('Select a zip file')).toBeInTheDocument()
+    expect(post).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Keep the code of version 2' }))
+    expect(within(dialog).queryByText('Select a zip file')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Create version and deploy' })).toBeInTheDocument()
+  })
+
+  it('says the version whose code it kept is gone, keeps what was typed, and moves to the zip', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () =>
+        HttpResponse.json({ status: 404, title: 'Function version not found.', code: 'FUNCTION_VERSION_NOT_FOUND' }, { status: 404 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The version whose code you chose is no longer kept. Upload a zip instead.')
+    expect(within(dialog).getByRole('radio', { name: 'Upload a new zip' })).toBeChecked()
+    expect(within(dialog).getByLabelText('Memory')).toHaveValue('512')
+    expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
+  })
+
+  it('reads the choice of code in Vietnamese', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])))
+    const dialog = await openTheVersionDialog('vi')
+
+    expect(within(dialog).getByRole('radio', { name: 'Giữ code của phiên bản 2' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: 'Tải lên zip mới' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Tạo phiên bản và deploy' })).toBeInTheDocument()
   })
 
   it('says the list failed to load, not that the function does not exist', async () => {
