@@ -330,6 +330,7 @@ export function FunctionDetailPage() {
           onOpenChange={setUploading}
           target={{ functionId: fn.id }}
           initial={latest === undefined ? undefined : draftFromVersion(latest)}
+          keepable={latest === undefined ? undefined : { versionId: latest.id, number: latest.number }}
         />
       )}
       <DeleteConfirmDialog

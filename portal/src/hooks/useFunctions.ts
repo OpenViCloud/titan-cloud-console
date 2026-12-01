@@ -152,10 +152,14 @@ export function useCreateFunction() {
 export interface UploadFunctionVersionRequest {
   functionId: string
   config: Record<string, unknown>
-  code: File
+  // Absent: `config` names the version to take the code from (`fromVersionId`) and the form has no `code` part.
+  code?: File
 }
 
-/** One version: the form's `config` part as JSON and the zip as `code` (titan-ops features/ovc-function/design.md#code-storage). */
+/**
+ * One version: the form's `config` part as JSON and the zip as `code` (titan-ops features/ovc-function/design.md#code-storage),
+ * or `config` alone with `fromVersionId` (titan-ops features/ovc-function/design.md#function-versions).
+ */
 export function useUploadFunctionVersion() {
   const { tenantId } = useTenant()
   const qc = useQueryClient()
@@ -164,7 +168,9 @@ export function useUploadFunctionVersion() {
     mutationFn: ({ functionId, config, code }: UploadFunctionVersionRequest) => {
       const form = new FormData()
       form.append('config', new Blob([JSON.stringify(config)], { type: 'application/json' }))
-      form.append('code', code, code.name)
+      if (code !== undefined) {
+        form.append('code', code, code.name)
+      }
       // No Content-Type here: the browser writes multipart/form-data with its boundary.
       return withKey(headers => api.post<{ versionId: string }>(`/v1/tenant/functions/${functionId}/versions`, form,
         { headers, timeout: UPLOAD_TIMEOUT_MS }).then(r => r.data))

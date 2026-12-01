@@ -58,6 +58,8 @@ interface Props {
   target?: { functionId: string }
   // The draft the form starts from (a new version starts from the latest one).
   initial?: ConfigDraft
+  // The version whose code the new version may keep instead of a zip: the one the draft starts from.
+  keepable?: { versionId: string; number: number }
   onDone?: (functionId: string) => void
 }
 
@@ -66,7 +68,7 @@ interface Props {
  * made is kept: the next one goes on from the function it created and deploys the version it uploaded, instead of
  * creating or uploading a second one.
  */
-export function FunctionUploadModal({ open, onOpenChange, target, initial, onDone }: Props) {
+export function FunctionUploadModal({ open, onOpenChange, target, initial, keepable, onDone }: Props) {
   const t = useT()
   const f = useFormat()
   const { data: clusters = [] } = useFunctionClusters()
@@ -80,6 +82,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
   const [name, setName] = useState('')
   const [draft, setDraft] = useState<ConfigDraft>(initial ?? EMPTY_DRAFT)
   const [code, setCode] = useState<File | null>(null)
+  // Keeping the code of an earlier version is the way of a version whose config changes; a zip is the way of new code.
+  const [keepCode, setKeepCode] = useState(keepable !== undefined)
   const [error, setError] = useState('')
   const [step, setStep] = useState<Step>('idle')
   // The function and the version this submission made, kept when a later step failed.
@@ -102,6 +106,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     setName('')
     setDraft(initial ?? EMPTY_DRAFT)
     setCode(null)
+    setKeepCode(keepable !== undefined)
     setError('')
     setStep('idle')
     setCreatedId(null)
@@ -118,6 +123,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     if (uploadedId !== null) return null
     const problem = firstProblem(draft)
     if (problem !== null) return problemText(problem, t)
+    if (keepCode) return null
     if (code === null) return t.functionForm.codeRequired
     if (code.size > MAX_ZIP_BYTES) return t.functionForm.codeTooLarge
     return null
@@ -141,7 +147,11 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
       }
       if (versionId === null) {
         setStep('upload')
-        versionId = (await upload.mutateAsync({ functionId, config: toUploadConfig(draft), code: code! })).versionId
+        versionId = (await upload.mutateAsync(
+          keepCode && keepable !== undefined
+            ? { functionId, config: { ...toUploadConfig(draft), fromVersionId: keepable.versionId } }
+            : { functionId, config: toUploadConfig(draft), code: code! },
+        )).versionId
         setUploadedId(versionId)
       }
       setStep('deploy')
@@ -152,14 +162,18 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
       onDone?.(done)
     } catch (err) {
       setStep('idle')
-      const text = functionErrorText(err, t, versionId === null ? 'upload' : 'deploy')
+      const text = functionErrorText(err, t, versionId !== null ? 'deploy' : keepCode ? 'keep' : 'upload')
       // A version discarded meanwhile cannot be deployed: the next submit uploads anew.
       const errCode = (err as { response?: { data?: { code?: string } } }).response?.data?.code
-      if (errCode === 'FUNCTION_VERSION_NOT_FOUND') {
+      if (errCode === 'FUNCTION_VERSION_NOT_FOUND' && versionId === null && keepCode) {
+        // The version whose code was to be kept is gone: nothing was made, and the form stays as it is, on the zip.
+        setKeepCode(false)
+        setError(t.functionForm.sourceGoneRetry)
+      } else if (errCode === 'FUNCTION_VERSION_NOT_FOUND') {
         setUploadedId(null)
-        setError(t.functionForm.versionGoneRetry)
+        setError(keepCode ? t.functionForm.madeGoneRetry : t.functionForm.versionGoneRetry)
       } else if (versionId !== null) {
-        setError(`${t.functionForm.uploadedNotDeployed} ${text}`)
+        setError(`${keepCode ? t.functionForm.madeNotDeployed : t.functionForm.uploadedNotDeployed} ${text}`)
       } else if (functionId !== null && creating) {
         setError(`${t.functionForm.createdNotDeployed(name.trim())} ${text}`)
       } else {
@@ -168,7 +182,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
     }
   }
 
-  const stepText = step === 'create' ? t.functionForm.stepCreate : step === 'upload' ? t.functionForm.stepUpload : t.functionForm.stepDeploy
+  const stepText = step === 'create' ? t.functionForm.stepCreate
+    : step === 'upload' ? (keepCode ? t.functionForm.stepMakeVersion : t.functionForm.stepUpload)
+    : t.functionForm.stepDeploy
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next && !working) { close() } }}>
@@ -357,19 +373,36 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
             <p id="function-schedule-hint" className="text-xs text-faint">{t.functionForm.scheduleHint}</p>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="function-code" className={fieldClass}>{t.functionForm.code}</label>
-            <input
-              id="function-code"
-              type="file"
-              accept=".zip,application/zip"
-              onChange={e => setCode(e.target.files?.[0] ?? null)}
-              disabled={locked}
-              aria-describedby="function-code-hint"
-              className="block w-full text-sm text-soft-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm"
-            />
-            <p id="function-code-hint" className="text-xs text-faint">{t.functionForm.codeHint}</p>
-          </div>
+          {keepable !== undefined && (
+            <fieldset className="space-y-2">
+              <legend className={fieldClass}>{t.functionForm.codeSource}</legend>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input type="radio" name="function-code-source" checked={keepCode} onChange={() => { setKeepCode(true); setError('') }} disabled={locked} />
+                {t.functionForm.keepCode(keepable.number)}
+              </label>
+              <p className="pl-6 text-xs text-faint">{t.functionForm.keepCodeHint}</p>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input type="radio" name="function-code-source" checked={!keepCode} onChange={() => { setKeepCode(false); setError('') }} disabled={locked} />
+                {t.functionForm.uploadNewCode}
+              </label>
+            </fieldset>
+          )}
+
+          {!keepCode && (
+            <div className="space-y-1.5">
+              <label htmlFor="function-code" className={fieldClass}>{t.functionForm.code}</label>
+              <input
+                id="function-code"
+                type="file"
+                accept=".zip,application/zip"
+                onChange={e => setCode(e.target.files?.[0] ?? null)}
+                disabled={locked}
+                aria-describedby="function-code-hint"
+                className="block w-full text-sm text-soft-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm"
+              />
+              <p id="function-code-hint" className="text-xs text-faint">{t.functionForm.codeHint}</p>
+            </div>
+          )}
 
           {working && <p role="status" className="text-xs text-soft-foreground">{stepText}</p>}
           {error && (
@@ -380,7 +413,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, onDon
               <Button type="button" variant="ghost" disabled={working} onClick={close}>{t.common.cancel}</Button>
             </DialogClose>
             <Button type="submit" disabled={working || (creating && clusterId === '')}>
-              {working ? t.functionForm.working : creating ? t.functionForm.createSubmit : t.functionForm.uploadSubmit}
+              {working ? t.functionForm.working : creating ? t.functionForm.createSubmit : keepCode ? t.functionForm.keepSubmit : t.functionForm.uploadSubmit}
             </Button>
           </DialogFooter>
         </form>

@@ -5,8 +5,9 @@ import type { Messages } from '@/i18n/en'
 // FUNCTION_CODE_INVALID's message is the zip inspector's, written for the customer; VALIDATION_ERROR's names the field in
 // the API's words. Both follow the portal's own sentence, so the customer sees what to fix. `step` tells the runtime
 // refusal of an upload (no longer takes versions) from a deploy's (its runtime not available on the function's cluster, or
-// its image missing from the registry).
-export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'deploy' = 'upload'): string {
+// its image missing from the registry). `keep` is an upload with no zip, the code of an earlier version taken instead: the
+// zip was not sent, so a refusal of the code, or a store that cannot handle it, is worded about that version's code.
+export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'deploy' | 'keep' = 'upload'): string {
   const res = (err as AxiosError<{ code?: string; title?: string }>).response
   if (res === undefined) {
     return t.functionErrors.generic
@@ -17,7 +18,7 @@ export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'd
   const withDetail = (text: string) => (detail === null ? text : `${text}: ${detail}`)
   switch (code) {
     case 'FUNCTION_CODE_INVALID':
-      return withDetail(t.functionErrors.codeInvalid)
+      return withDetail(step === 'keep' ? t.functionErrors.keptCodeInvalid : t.functionErrors.codeInvalid)
     case 'FUNCTION_CODE_TOO_LARGE':
       return t.functionErrors.codeTooLarge
     case 'FUNCTION_RUNTIME_NOT_USABLE':
@@ -29,7 +30,7 @@ export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'd
     case 'FUNCTION_SECRET_NOT_FOUND':
       return t.functionErrors.secretNotFound
     case 'FUNCTION_ARTIFACT_UNAVAILABLE':
-      return t.functionErrors.artifactUnavailable
+      return step === 'keep' ? t.functionErrors.keptCodeUnavailable : t.functionErrors.artifactUnavailable
     case 'CLUSTER_NOT_FOUND':
       return t.functionErrors.clusterGone
     case 'INVALID_STATUS':

@@ -115,6 +115,8 @@ describe('FunctionsPage', () => {
     const post = vi.spyOn(api, 'post')
     renderPage()
     const dialog = await fillCreateForm(zip(42))
+    // A new function has no version to keep the code of: no choice, the zip is the code.
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument()
     await userEvent.selectOptions(within(dialog).getByLabelText('Memory'), '512')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add variable' }))
     await userEvent.type(within(dialog).getByLabelText('Name of variable 1'), 'LOG_LEVEL')
