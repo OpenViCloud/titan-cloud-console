@@ -343,7 +343,7 @@ export const en = {
     runtimeRequired: 'Select a runtime',
     handlerRequired: 'Handler is required',
     handlerInvalid: 'A handler is the file, then the function, for example main.handler',
-    timeoutInvalid: 'Timeout is 1 to 300 seconds',
+    timeoutInvalid: 'Timeout is 15 to 300 seconds',
     envNameInvalid: (name: string) => `“${name}” is not a variable name: letters, digits and _, not starting with a digit`,
     envNameReserved: (name: string) => `“${name}” is set by the platform; pick another name`,
     envNameDuplicate: (name: string) => `“${name}” is used twice`,

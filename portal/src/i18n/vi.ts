@@ -341,7 +341,7 @@ export const vi: Messages = {
     runtimeRequired: 'Hãy chọn runtime',
     handlerRequired: 'Cần nhập handler',
     handlerInvalid: 'Handler là tên file rồi tên hàm, ví dụ main.handler',
-    timeoutInvalid: 'Timeout từ 1 tới 300 giây',
+    timeoutInvalid: 'Timeout từ 15 tới 300 giây',
     envNameInvalid: (name: string) => `“${name}” không phải tên biến: chữ, số và _, không bắt đầu bằng số`,
     envNameReserved: (name: string) => `“${name}” do nền tảng đặt; hãy chọn tên khác`,
     envNameDuplicate: (name: string) => `“${name}” bị dùng hai lần`,

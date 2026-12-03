@@ -7,7 +7,7 @@ export const MAX_ZIP_BYTES = 50 * 1024 * 1024
 // The five sizes a function takes; the form lists what GET /v1/function-sizes sends and falls back to these
 // while it loads (titan-ops features/ovc-function/design.md#function-billing).
 export const MEMORY_SIZES_MIB = [128, 256, 512, 1024, 2048]
-export const MIN_TIMEOUT_SECONDS = 1
+export const MIN_TIMEOUT_SECONDS = 15
 export const MAX_TIMEOUT_SECONDS = 300
 export const DEFAULT_MEMORY_MIB = 128
 export const DEFAULT_TIMEOUT_SECONDS = 30
