@@ -11,7 +11,7 @@ import {
 } from '@/hooks/useFunctions'
 import { useFunctionSecrets } from '@/hooks/useFunctionSecrets'
 import {
-  EMPTY_DRAFT, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
+  EMPTY_DRAFT, MAX_TIMEOUT_SECONDS, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, MIN_TIMEOUT_SECONDS, firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
 } from '@/lib/functionConfig'
 import { functionErrorText } from '@/lib/functionErrors'
 import { useFormat, useT } from '@/i18n/LanguageContext'
@@ -265,8 +265,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
               <Input
                 id="function-timeout"
                 type="number"
-                min={1}
-                max={300}
+                min={MIN_TIMEOUT_SECONDS}
+                max={MAX_TIMEOUT_SECONDS}
                 value={draft.timeoutSeconds}
                 onChange={e => set('timeoutSeconds', Number(e.target.value))}
                 disabled={locked}

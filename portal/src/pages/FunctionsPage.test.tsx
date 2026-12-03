@@ -157,6 +157,16 @@ describe('FunctionsPage', () => {
     expect(within(dialog).getByText(/a function with no instance costs nothing/i)).toBeInTheDocument()
   })
 
+  it('limits the timeout input to the range the form accepts', async () => {
+    withCatalog()
+    renderPage()
+    const dialog = await fillCreateForm()
+
+    const timeout = within(dialog).getByLabelText('Timeout (seconds)')
+    expect(timeout).toHaveAttribute('min', '15')
+    expect(timeout).toHaveAttribute('max', '300')
+  })
+
   it('reads the size line in Vietnamese', async () => {
     withCatalog()
     renderPage('vi')
