@@ -16,11 +16,11 @@ const hello = {
 }
 const runtimes = [{ name: 'go', supportEndsOn: null }, { name: 'python3.15', supportEndsOn: '2031-10-31' }]
 const sizes = [
-  { memoryMiB: 128, cpuMillicores: 125, pricePerHour: 28 },
-  { memoryMiB: 256, cpuMillicores: 250, pricePerHour: 39 },
-  { memoryMiB: 512, cpuMillicores: 500, pricePerHour: 60 },
-  { memoryMiB: 1024, cpuMillicores: 1000, pricePerHour: 102 },
-  { memoryMiB: 2048, cpuMillicores: 2000, pricePerHour: 187 },
+  { memoryMiB: 128, cpuMillicores: 125, pricePerHour: 21 },
+  { memoryMiB: 256, cpuMillicores: 250, pricePerHour: 43 },
+  { memoryMiB: 512, cpuMillicores: 500, pricePerHour: 85 },
+  { memoryMiB: 1024, cpuMillicores: 1000, pricePerHour: 170 },
+  { memoryMiB: 2048, cpuMillicores: 2000, pricePerHour: 340 },
 ]
 
 function withCatalog() {
@@ -152,9 +152,19 @@ describe('FunctionsPage', () => {
     const memory = within(dialog).getByLabelText('Memory')
     await waitFor(() => expect(within(memory).getAllByRole('option')).toHaveLength(5))
     expect(within(memory).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['128', '256', '512', '1024', '2048'])
-    expect(within(memory).getByRole('option', { name: '128 MiB · 0.125 vCPU · 28 ₫ per hour alive' })).toBeInTheDocument()
-    expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 187 ₫ per hour alive' })).toBeInTheDocument()
+    expect(within(memory).getByRole('option', { name: '128 MiB · 0.125 vCPU · 21 ₫ per hour alive' })).toBeInTheDocument()
+    expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 340 ₫ per hour alive' })).toBeInTheDocument()
     expect(within(dialog).getByText(/a function with no instance costs nothing/i)).toBeInTheDocument()
+  })
+
+  it('limits the timeout input to the range the form accepts', async () => {
+    withCatalog()
+    renderPage()
+    const dialog = await fillCreateForm()
+
+    const timeout = within(dialog).getByLabelText('Timeout (seconds)')
+    expect(timeout).toHaveAttribute('min', '15')
+    expect(timeout).toHaveAttribute('max', '300')
   })
 
   it('reads the size line in Vietnamese', async () => {
@@ -164,7 +174,7 @@ describe('FunctionsPage', () => {
     const dialog = await screen.findByRole('dialog')
 
     const memory = within(dialog).getByLabelText('Bộ nhớ')
-    expect(await within(memory).findByRole('option', { name: '512 MiB · 0,5 vCPU · 60 ₫ mỗi giờ hoạt động' })).toBeInTheDocument()
+    expect(await within(memory).findByRole('option', { name: '512 MiB · 0,5 vCPU · 85 ₫ mỗi giờ hoạt động' })).toBeInTheDocument()
   })
 
   it('asks no handler for Go', async () => {

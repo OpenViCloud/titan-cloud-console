@@ -25,8 +25,10 @@ describe('firstProblem', () => {
     expect(firstProblem({ ...EMPTY_DRAFT, runtime: 'go' })).toBeNull()
   })
 
-  it('keeps the timeout between 1 and 300 whole seconds', () => {
+  it('keeps the timeout between 15 and 300 whole seconds', () => {
     expect(firstProblem({ ...python, timeoutSeconds: 0 })).toEqual({ kind: 'timeoutInvalid' })
+    expect(firstProblem({ ...python, timeoutSeconds: 14 })).toEqual({ kind: 'timeoutInvalid' })
+    expect(firstProblem({ ...python, timeoutSeconds: 15 })).toBeNull()
     expect(firstProblem({ ...python, timeoutSeconds: 301 })).toEqual({ kind: 'timeoutInvalid' })
     expect(firstProblem({ ...python, timeoutSeconds: 1.5 })).toEqual({ kind: 'timeoutInvalid' })
     expect(firstProblem({ ...python, timeoutSeconds: 300 })).toBeNull()
