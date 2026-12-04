@@ -121,6 +121,8 @@ describe('FunctionsPage', () => {
     await userEvent.type(within(dialog).getByLabelText('Name of variable 1'), 'LOG_LEVEL')
     await userEvent.type(within(dialog).getByLabelText('Value of variable 1'), 'info')
     await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
+    expect(within(dialog).getByLabelText('Minimum instances')).toHaveValue(0)
+    expect(within(dialog).getByLabelText('Maximum instances')).toHaveValue(10)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
 
     await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
@@ -133,7 +135,7 @@ describe('FunctionsPage', () => {
     expect((form.get('code') as File).name).toBe('code.zip')
     expect(created).toEqual({ name: 'hello', clusterId: 'fn-dev' })
     expect(config).toEqual({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 30,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 30, minInstances: 0, maxInstances: 10,
       env: { LOG_LEVEL: 'info' }, schedule: '*/5 * * * *',
     })
     expect(codeSize).toBe(42)
@@ -152,6 +154,7 @@ describe('FunctionsPage', () => {
     await waitFor(() => expect(within(memory).getAllByRole('option')).toHaveLength(4))
     expect(within(memory).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['256', '512', '1024', '2048'])
     expect(within(memory).getByRole('option', { name: '256 MiB · 0.25 vCPU · 43 ₫ per hour alive' })).toBeInTheDocument()
+    expect(memory).toHaveValue('256')
     expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 340 ₫ per hour alive' })).toBeInTheDocument()
     expect(within(dialog).getByText(/a function with no instance costs nothing/i)).toBeInTheDocument()
   })
@@ -164,6 +167,47 @@ describe('FunctionsPage', () => {
     const timeout = within(dialog).getByLabelText('Timeout (seconds)')
     expect(timeout).toHaveAttribute('min', '15')
     expect(timeout).toHaveAttribute('max', '300')
+  })
+
+  it('limits the instances to 0 to 9 kept and 1 to 10 at most, and says the ceiling over all the functions', async () => {
+    withCatalog()
+    renderPage()
+    const dialog = await fillCreateForm()
+
+    const min = within(dialog).getByLabelText('Minimum instances')
+    const max = within(dialog).getByLabelText('Maximum instances')
+    expect([min.getAttribute('min'), min.getAttribute('max'), max.getAttribute('min'), max.getAttribute('max')]).toEqual(['0', '9', '1', '10'])
+    expect(within(dialog).getByText(/All your functions together keep at most 10 instances running/)).toBeInTheDocument()
+  })
+
+  it('sends the instances the create form was edited to, and names a pair that is not valid before anything is sent', async () => {
+    withCatalog()
+    let created = 0
+    server.use(
+      http.post('*/v1/tenant/functions', () => { created += 1; return HttpResponse.json({ functionId: 'f9' }, { status: 201 }) }),
+      http.post('*/v1/tenant/functions/f9/versions', () => HttpResponse.json({ versionId: 'v9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/deploy', () => new HttpResponse(null, { status: 202 })),
+    )
+    const post = vi.spyOn(api, 'post')
+    renderPage()
+    const dialog = await fillCreateForm()
+    const min = within(dialog).getByLabelText('Minimum instances')
+    const max = within(dialog).getByLabelText('Maximum instances')
+
+    await userEvent.clear(min)
+    await userEvent.type(min, '3')
+    await userEvent.clear(max)
+    await userEvent.type(max, '3')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('the minimum must be below the maximum')
+    expect(created).toBe(0)
+
+    await userEvent.clear(max)
+    await userEvent.type(max, '6')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    await waitFor(() => expect(screen.getByText('detail page')).toBeInTheDocument())
+    const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f9/versions')![1] as FormData
+    expect(JSON.parse(await readText(form.get('config') as Blob))).toMatchObject({ minInstances: 3, maxInstances: 6 })
   })
 
   it('reads the size line in Vietnamese', async () => {

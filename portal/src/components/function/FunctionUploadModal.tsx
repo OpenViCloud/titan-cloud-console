@@ -11,7 +11,8 @@ import {
 } from '@/hooks/useFunctions'
 import { useFunctionSecrets } from '@/hooks/useFunctionSecrets'
 import {
-  EMPTY_DRAFT, MAX_TIMEOUT_SECONDS, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, MIN_TIMEOUT_SECONDS, firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
+  EMPTY_DRAFT, MAX_INSTANCES, MAX_MIN_INSTANCES, MAX_TIMEOUT_SECONDS, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, MIN_INSTANCES, MIN_MAX_INSTANCES, MIN_TIMEOUT_SECONDS,
+  firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
 } from '@/lib/functionConfig'
 import { functionErrorText } from '@/lib/functionErrors'
 import { useFormat, useT } from '@/i18n/LanguageContext'
@@ -41,6 +42,7 @@ function problemText(problem: ConfigProblem, t: Messages): string {
     case 'handlerRequired': return t.functionForm.handlerRequired
     case 'handlerInvalid': return t.functionForm.handlerInvalid
     case 'timeoutInvalid': return t.functionForm.timeoutInvalid
+    case 'instancesInvalid': return t.functionForm.instancesInvalid
     case 'envNameInvalid': return t.functionForm.envNameInvalid(problem.name)
     case 'envNameReserved': return t.functionForm.envNameReserved(problem.name)
     case 'envNameDuplicate': return t.functionForm.envNameDuplicate(problem.name)
@@ -272,6 +274,33 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
                 disabled={locked}
               />
             </div>
+            <div className="space-y-1.5">
+              <label htmlFor="function-min-instances" className={fieldClass}>{t.functionForm.minInstances}</label>
+              <Input
+                id="function-min-instances"
+                type="number"
+                min={MIN_INSTANCES}
+                max={MAX_MIN_INSTANCES}
+                value={draft.minInstances}
+                onChange={e => set('minInstances', Number(e.target.value))}
+                disabled={locked}
+                aria-describedby="function-instances-hint"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="function-max-instances" className={fieldClass}>{t.functionForm.maxInstances}</label>
+              <Input
+                id="function-max-instances"
+                type="number"
+                min={MIN_MAX_INSTANCES}
+                max={MAX_INSTANCES}
+                value={draft.maxInstances}
+                onChange={e => set('maxInstances', Number(e.target.value))}
+                disabled={locked}
+                aria-describedby="function-instances-hint"
+              />
+            </div>
+            <p id="function-instances-hint" className="text-xs text-faint sm:col-span-2">{t.functionForm.instancesHint}</p>
           </div>
 
           <fieldset className="space-y-2">

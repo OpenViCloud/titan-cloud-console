@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { server } from '@/test/server'
+import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { FunctionDetailPage } from './FunctionDetailPage'
 import type { CloudFunction } from '@/hooks/useFunctions'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() }, Toaster: () => null }))
 
 const hello: CloudFunction = {
   id: 'f1', name: 'hello', clusterId: 'fn-dev', status: 'Active', url: 'http://fnabc.fn.localhost',
@@ -16,10 +19,10 @@ const hello: CloudFunction = {
 }
 const v2 = {
   id: 'v2', number: 2, runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
-  codeSha256: 'ab', codeBytes: 100, env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 3 } },
+  minInstances: 2, maxInstances: 5, codeSha256: 'ab', codeBytes: 100, env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 3 } },
   schedule: '*/5 * * * *', createdAt: '2026-11-29T09:00:00Z',
 }
-const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
+const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
 
 function serve(fn = hello) {
   server.use(
@@ -69,6 +72,24 @@ describe('FunctionDetailPage', () => {
     expect(within(screen.getByTestId('version-1')).getByText('No schedule')).toBeInTheDocument()
     const order = screen.getAllByTestId(/^version-/).map(el => el.getAttribute('data-testid'))
     expect(order).toEqual(['version-2', 'version-1'])
+  })
+
+  it('shows the instances each version keeps and lets run, minimum first, one version to the next', async () => {
+    serve()
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
+    const newest = await screen.findByTestId('version-2')
+    expect(within(newest).getByText(/512 MiB · 60 s timeout · keeps 2, up to 5 instances/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('version-1')).getByText(/keeps 0, up to 10 instances/)).toBeInTheDocument()
+    expect(within(newest).queryByText(/keeps 5, up to 2/)).not.toBeInTheDocument()
+  })
+
+  it('reads the instances of a version in Vietnamese', async () => {
+    serve()
+    renderPage('vi')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }))
+    expect(within(await screen.findByTestId('version-2')).getByText(/giữ 2, tối đa 5 instance/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('version-1')).getByText(/giữ 0, tối đa 10 instance/)).toBeInTheDocument()
   })
 
   it('deploys an older version to go back to it, and offers no deploy of the running one', async () => {
@@ -169,6 +190,8 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByRole('heading', { name: 'Upload a new version' })).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Handler')).toHaveValue('main.handler')
     expect(within(dialog).getByLabelText('Memory')).toHaveValue('512')
+    expect(within(dialog).getByLabelText('Minimum instances')).toHaveValue(2)
+    expect(within(dialog).getByLabelText('Maximum instances')).toHaveValue(5)
     expect(within(dialog).getByLabelText('Value of variable 1')).toHaveValue('info')
     expect(within(dialog).getByLabelText('Version of secret 1')).toHaveValue('latest')
     await userEvent.click(within(dialog).getByRole('radio', { name: 'Upload a new zip' }))
@@ -183,7 +206,7 @@ describe('FunctionDetailPage', () => {
       reader.readAsText(form.get('config') as Blob)
     })
     expect(JSON.parse(config)).toEqual({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
       env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
     })
   })
@@ -230,10 +253,113 @@ describe('FunctionDetailPage', () => {
     const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f1/versions')![1] as FormData
     expect(form.get('code')).toBeNull()
     expect(await readConfig(form)).toEqual({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
       env: { LOG_LEVEL: 'debug' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
       fromVersionId: 'v2',
     })
+  })
+
+  it('sends the minimum and maximum instances the form was edited to, with the kept code', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({ versionId: 'v3' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f1/deploy', () => new HttpResponse(null, { status: 202 })),
+    )
+    const post = vi.spyOn(api, 'post')
+    const dialog = await openTheVersionDialog()
+
+    const min = within(dialog).getByLabelText('Minimum instances')
+    const max = within(dialog).getByLabelText('Maximum instances')
+    expect(min).toHaveAttribute('min', '0')
+    expect(min).toHaveAttribute('max', '9')
+    expect(max).toHaveAttribute('min', '1')
+    expect(max).toHaveAttribute('max', '10')
+    expect(within(dialog).getByText(/All your functions together keep at most 10 instances running/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/billed like any running instance/)).toBeInTheDocument()
+    await userEvent.clear(min)
+    await userEvent.type(min, '1')
+    await userEvent.clear(max)
+    await userEvent.type(max, '4')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    await waitFor(() => expect(post.mock.calls.some(([url]) => url === '/v1/tenant/functions/f1/deploy')).toBe(true))
+    const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f1/versions')![1] as FormData
+    expect(await readConfig(form)).toMatchObject({ minInstances: 1, maxInstances: 4, fromVersionId: 'v2' })
+  })
+
+  it('names an invalid pair of instances and sends no request: a minimum not below the maximum, out of range', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])))
+    const post = vi.spyOn(api, 'post')
+    const dialog = await openTheVersionDialog()
+    const problem = 'Minimum instances is 0 to 9, maximum instances is 1 to 10, and the minimum must be below the maximum'
+
+    const min = within(dialog).getByLabelText('Minimum instances')
+    const max = within(dialog).getByLabelText('Maximum instances')
+    await userEvent.clear(max)
+    await userEvent.type(max, '2')
+    await userEvent.clear(min)
+    await userEvent.type(min, '2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(problem)
+
+    await userEvent.clear(min)
+    await userEvent.type(min, '0')
+    await userEvent.clear(max)
+    await userEvent.type(max, '11')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(problem)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('says, when the upload is refused for the instances kept running, the sentence the server gave', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({
+        status: 422, title: "The tenant's functions would keep 11 instances running; the most is 10.", code: 'FUNCTION_INSTANCE_QUOTA_EXCEEDED',
+      }, { status: 422 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      "Too many instances kept running across your functions: The tenant's functions would keep 11 instances running; the most is 10.",
+    )
+  })
+
+  it('says, when the deploy is refused for the instances kept running, that the version was made, and the server sentence', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/versions', () => HttpResponse.json({ versionId: 'v3' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f1/deploy', () => HttpResponse.json({
+        status: 422, title: "The tenant's functions would keep 12 instances running; the most is 10.", code: 'FUNCTION_INSTANCE_QUOTA_EXCEEDED',
+      }, { status: 422 })),
+    )
+    const dialog = await openTheVersionDialog()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create version and deploy' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('The version was made, but its deploy did not start.')
+    expect(alert).toHaveTextContent("Too many instances kept running across your functions: The tenant's functions would keep 12 instances running; the most is 10.")
+  })
+
+  it('says, when deploying an older version is refused for the instances kept running, the server sentence', async () => {
+    serve()
+    server.use(http.post('*/v1/tenant/functions/f1/deploy', () => HttpResponse.json({
+      status: 422, title: "The tenant's functions would keep 13 instances running; the most is 10.", code: 'FUNCTION_INSTANCE_QUOTA_EXCEEDED',
+    }, { status: 422 })))
+    renderPage()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
+    await screen.findByTestId('version-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Deploy version 1' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      "Too many instances kept running across your functions: The tenant's functions would keep 13 instances running; the most is 10.",
+    ))
   })
 
   it('asks for a zip, and sends it as before, once a new zip is chosen', async () => {
@@ -324,6 +450,16 @@ describe('FunctionDetailPage', () => {
     expect(within(dialog).getByRole('radio', { name: 'Giữ code của phiên bản 2' })).toBeChecked()
     expect(within(dialog).getByRole('radio', { name: 'Tải lên zip mới' })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Tạo phiên bản và deploy' })).toBeInTheDocument()
+  })
+
+  it('reads the instance inputs and their hint in Vietnamese, filled from the version', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/function-secrets', () => HttpResponse.json([])))
+    const dialog = await openTheVersionDialog('vi')
+
+    expect(within(dialog).getByLabelText('Số instance tối thiểu')).toHaveValue(2)
+    expect(within(dialog).getByLabelText('Số instance tối đa')).toHaveValue(5)
+    expect(within(dialog).getByText(/Tất cả function của bạn cộng lại giữ chạy tối đa 10 instance/)).toBeInTheDocument()
   })
 
   it('says the list failed to load, not that the function does not exist', async () => {

@@ -11,6 +11,14 @@ export const MIN_TIMEOUT_SECONDS = 15
 export const MAX_TIMEOUT_SECONDS = 300
 export const DEFAULT_MEMORY_MIB = 256
 export const DEFAULT_TIMEOUT_SECONDS = 30
+// Instances a version keeps running at least (0 = none, the function may idle) and lets run at most; the minimum is
+// always below the maximum. A tenant's minimums together are capped by the server, which the form cannot see.
+export const MIN_INSTANCES = 0
+export const MAX_MIN_INSTANCES = 9
+export const MIN_MAX_INSTANCES = 1
+export const MAX_INSTANCES = 10
+export const DEFAULT_MIN_INSTANCES = 0
+export const DEFAULT_MAX_INSTANCES = 10
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 const ENV_NAME_MAX = 128
@@ -35,6 +43,8 @@ export interface ConfigDraft {
   handler: string
   memoryMiB: number
   timeoutSeconds: number
+  minInstances: number
+  maxInstances: number
   env: EnvRow[]
   secrets: SecretRow[]
   schedule: string
@@ -45,6 +55,8 @@ export const EMPTY_DRAFT: ConfigDraft = {
   handler: '',
   memoryMiB: DEFAULT_MEMORY_MIB,
   timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+  minInstances: DEFAULT_MIN_INSTANCES,
+  maxInstances: DEFAULT_MAX_INSTANCES,
   env: [],
   secrets: [],
   schedule: '',
@@ -64,6 +76,7 @@ export type ConfigProblem =
   | { kind: 'handlerRequired' }
   | { kind: 'handlerInvalid' }
   | { kind: 'timeoutInvalid' }
+  | { kind: 'instancesInvalid' }
   | { kind: 'envNameInvalid'; name: string }
   | { kind: 'envNameReserved'; name: string }
   | { kind: 'envNameDuplicate'; name: string }
@@ -90,6 +103,13 @@ export function firstProblem(draft: ConfigDraft): ConfigProblem | null {
   }
   if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < MIN_TIMEOUT_SECONDS || draft.timeoutSeconds > MAX_TIMEOUT_SECONDS) {
     return { kind: 'timeoutInvalid' }
+  }
+  if (
+    !Number.isInteger(draft.minInstances) || draft.minInstances < MIN_INSTANCES || draft.minInstances > MAX_MIN_INSTANCES ||
+    !Number.isInteger(draft.maxInstances) || draft.maxInstances < MIN_MAX_INSTANCES || draft.maxInstances > MAX_INSTANCES ||
+    draft.minInstances >= draft.maxInstances
+  ) {
+    return { kind: 'instancesInvalid' }
   }
   const seen = new Set<string>()
   const names = [...draft.env.map(row => row.name.trim()), ...draft.secrets.map(row => row.envName.trim())]
@@ -120,6 +140,8 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
     runtime: draft.runtime,
     memoryMiB: draft.memoryMiB,
     timeoutSeconds: draft.timeoutSeconds,
+    minInstances: draft.minInstances,
+    maxInstances: draft.maxInstances,
   }
   if (takesHandler(draft.runtime)) {
     config.handler = draft.handler.trim()
@@ -159,6 +181,8 @@ export function draftFromVersion(version: {
   handler: string | null
   memoryMiB: number
   timeoutSeconds: number
+  minInstances: number
+  maxInstances: number
   env: Record<string, string>
   secrets: Record<string, { secret: string; version: number }>
   schedule: string | null
@@ -168,6 +192,8 @@ export function draftFromVersion(version: {
     handler: version.handler ?? '',
     memoryMiB: sizeFor(version.memoryMiB),
     timeoutSeconds: version.timeoutSeconds,
+    minInstances: version.minInstances,
+    maxInstances: version.maxInstances,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
     secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: 'latest' })),
     schedule: version.schedule ?? '',

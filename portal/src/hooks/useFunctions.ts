@@ -26,6 +26,8 @@ export interface FunctionVersion {
   handler: string | null
   memoryMiB: number
   timeoutSeconds: number
+  minInstances: number
+  maxInstances: number
   codeSha256: string
   codeBytes: number
   env: Record<string, string>
