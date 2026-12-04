@@ -81,7 +81,7 @@ describe('FunctionDetailPage', () => {
     const newest = await screen.findByTestId('version-2')
     expect(within(newest).getByText(/512 MiB · 60 s timeout · instances min 2 · max 5/)).toBeInTheDocument()
     expect(within(screen.getByTestId('version-1')).getByText(/instances min 0 · max 10/)).toBeInTheDocument()
-    expect(within(newest).queryByText(/keeps 5, up to 2/)).not.toBeInTheDocument()
+    expect(within(newest).queryByText(/instances min 5 · max 2/)).not.toBeInTheDocument()
   })
 
   it('reads the instances of a version in Vietnamese', async () => {
