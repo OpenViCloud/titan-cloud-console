@@ -177,7 +177,7 @@ describe('FunctionsPage', () => {
     const min = within(dialog).getByLabelText('Minimum instances')
     const max = within(dialog).getByLabelText('Maximum instances')
     expect([min.getAttribute('min'), min.getAttribute('max'), max.getAttribute('min'), max.getAttribute('max')]).toEqual(['0', '9', '1', '10'])
-    expect(within(dialog).getByText(/All your functions together keep at most 10 instances running/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/The minimums of all your functions together are at most 10/)).toBeInTheDocument()
   })
 
   it('sends the instances the create form was edited to, and names a pair that is not valid before anything is sent', async () => {

@@ -79,8 +79,8 @@ describe('FunctionDetailPage', () => {
     renderPage()
     await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
     const newest = await screen.findByTestId('version-2')
-    expect(within(newest).getByText(/512 MiB · 60 s timeout · keeps 2, up to 5 instances/)).toBeInTheDocument()
-    expect(within(screen.getByTestId('version-1')).getByText(/keeps 0, up to 10 instances/)).toBeInTheDocument()
+    expect(within(newest).getByText(/512 MiB · 60 s timeout · instances min 2 · max 5/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('version-1')).getByText(/instances min 0 · max 10/)).toBeInTheDocument()
     expect(within(newest).queryByText(/keeps 5, up to 2/)).not.toBeInTheDocument()
   })
 
@@ -88,8 +88,8 @@ describe('FunctionDetailPage', () => {
     serve()
     renderPage('vi')
     await userEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }))
-    expect(within(await screen.findByTestId('version-2')).getByText(/giữ 2, tối đa 5 instance/)).toBeInTheDocument()
-    expect(within(screen.getByTestId('version-1')).getByText(/giữ 0, tối đa 10 instance/)).toBeInTheDocument()
+    expect(within(await screen.findByTestId('version-2')).getByText(/instance tối thiểu 2 · tối đa 5/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('version-1')).getByText(/instance tối thiểu 0 · tối đa 10/)).toBeInTheDocument()
   })
 
   it('deploys an older version to go back to it, and offers no deploy of the running one', async () => {
@@ -275,7 +275,7 @@ describe('FunctionDetailPage', () => {
     expect(min).toHaveAttribute('max', '9')
     expect(max).toHaveAttribute('min', '1')
     expect(max).toHaveAttribute('max', '10')
-    expect(within(dialog).getByText(/All your functions together keep at most 10 instances running/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/The minimums of all your functions together are at most 10/)).toBeInTheDocument()
     expect(within(dialog).getByText(/billed like any running instance/)).toBeInTheDocument()
     await userEvent.clear(min)
     await userEvent.type(min, '1')
@@ -459,7 +459,7 @@ describe('FunctionDetailPage', () => {
 
     expect(within(dialog).getByLabelText('Số instance tối thiểu')).toHaveValue(2)
     expect(within(dialog).getByLabelText('Số instance tối đa')).toHaveValue(5)
-    expect(within(dialog).getByText(/Tất cả function của bạn cộng lại giữ chạy tối đa 10 instance/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Số instance tối thiểu của tất cả function của bạn cộng lại không quá 10/)).toBeInTheDocument()
   })
 
   it('says the list failed to load, not that the function does not exist', async () => {
