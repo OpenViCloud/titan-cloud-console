@@ -27,6 +27,8 @@ export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'd
       return t.functionErrors.versionGone
     case 'FUNCTION_QUOTA_EXCEEDED':
       return t.functionErrors.quotaExceeded
+    case 'FUNCTION_INSTANCE_QUOTA_EXCEEDED':
+      return withDetail(t.functionErrors.instanceQuotaExceeded)
     case 'FUNCTION_SECRET_NOT_FOUND':
       return t.functionErrors.secretNotFound
     case 'FUNCTION_ARTIFACT_UNAVAILABLE':

@@ -93,7 +93,7 @@ function VersionsPanel({ fn, versions, isLoading, isError }: {
                 {running && <Badge variant="success">{t.functionVersions.running}</Badge>}
                 {deploying && <Badge variant="warning">{t.functionVersions.deploying}</Badge>}
                 <span className="text-[13px] text-muted-foreground">
-                  {version.runtime}{version.handler === null ? '' : ` · ${version.handler}`} · {t.functionVersions.memory(version.memoryMiB)} · {t.functionVersions.timeout(version.timeoutSeconds)}
+                  {version.runtime}{version.handler === null ? '' : ` · ${version.handler}`} · {t.functionVersions.memory(version.memoryMiB)} · {t.functionVersions.timeout(version.timeoutSeconds)} · {t.functionVersions.instances(version.minInstances, version.maxInstances)}
                 </span>
               </div>
               {canDeployVersion(fn, version.id) && (

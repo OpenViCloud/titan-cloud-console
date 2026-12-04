@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MEMORY_MIB, DEFAULT_TIMEOUT_SECONDS, EMPTY_DRAFT, MEMORY_SIZES_MIB, draftFromVersion, sizeFor, firstProblem, takesHandler, toUploadConfig,
+  DEFAULT_MAX_INSTANCES, DEFAULT_MEMORY_MIB, DEFAULT_MIN_INSTANCES, DEFAULT_TIMEOUT_SECONDS, EMPTY_DRAFT, MAX_INSTANCES, MAX_MIN_INSTANCES,
+  MEMORY_SIZES_MIB, MIN_INSTANCES, MIN_MAX_INSTANCES, draftFromVersion, sizeFor, firstProblem, takesHandler, toUploadConfig,
   type ConfigDraft,
 } from './functionConfig'
 
@@ -32,6 +33,26 @@ describe('firstProblem', () => {
     expect(firstProblem({ ...python, timeoutSeconds: 301 })).toEqual({ kind: 'timeoutInvalid' })
     expect(firstProblem({ ...python, timeoutSeconds: 1.5 })).toEqual({ kind: 'timeoutInvalid' })
     expect(firstProblem({ ...python, timeoutSeconds: 300 })).toBeNull()
+  })
+
+  it('keeps the minimum instances 0 to 9, the maximum 1 to 10, whole numbers, the minimum below the maximum', () => {
+    const invalid = { kind: 'instancesInvalid' }
+    expect(firstProblem({ ...python, minInstances: 0, maxInstances: 10 })).toBeNull()
+    expect(firstProblem({ ...python, minInstances: 9, maxInstances: 10 })).toBeNull()
+    expect(firstProblem({ ...python, minInstances: 0, maxInstances: 1 })).toBeNull()
+    expect(firstProblem({ ...python, minInstances: -1, maxInstances: 10 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: 10, maxInstances: 10 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: 0, maxInstances: 0 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: 0, maxInstances: 11 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: 1.5, maxInstances: 10 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: 0, maxInstances: 2.5 })).toEqual(invalid)
+    expect(firstProblem({ ...python, minInstances: Number.NaN, maxInstances: 10 })).toEqual(invalid)
+  })
+
+  it('refuses a minimum that is not below the maximum, even when each is in its range', () => {
+    expect(firstProblem({ ...python, minInstances: 5, maxInstances: 5 })).toEqual({ kind: 'instancesInvalid' })
+    expect(firstProblem({ ...python, minInstances: 6, maxInstances: 5 })).toEqual({ kind: 'instancesInvalid' })
+    expect(firstProblem({ ...python, minInstances: 4, maxInstances: 5 })).toBeNull()
   })
 
   it.each([
@@ -73,7 +94,13 @@ describe('toUploadConfig', () => {
   it('sends the defaults of a plain function and leaves out what is empty', () => {
     expect(toUploadConfig(python)).toEqual({
       runtime: 'python3.15', handler: 'main.handler', memoryMiB: DEFAULT_MEMORY_MIB, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+      minInstances: 0, maxInstances: 10,
     })
+  })
+
+  it('always sends both instance numbers, as the draft holds them', () => {
+    expect(toUploadConfig({ ...python, minInstances: 2, maxInstances: 5 })).toMatchObject({ minInstances: 2, maxInstances: 5 })
+    expect(toUploadConfig({ ...python, minInstances: 0, maxInstances: 1 })).toMatchObject({ minInstances: 0, maxInstances: 1 })
   })
 
   it('sends variables by name, secrets as latest or a number, and the schedule on one line', () => {
@@ -91,6 +118,8 @@ describe('toUploadConfig', () => {
       handler: 'main.handler',
       memoryMiB: 512,
       timeoutSeconds: 30,
+      minInstances: 0,
+      maxInstances: 10,
       env: { LOG_LEVEL: 'info' },
       secrets: {
         DB_PASSWORD: { secret: 'db-password', version: 'latest' },
@@ -108,10 +137,10 @@ describe('toUploadConfig', () => {
 describe('draftFromVersion', () => {
   it('starts a new version from the one before it, each secret at latest so a new value reaches the function', () => {
     expect(draftFromVersion({
-      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60,
+      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
       env: { A: '1' }, secrets: { DB: { secret: 'db-password', version: 3 } }, schedule: '0 * * * *',
     })).toEqual({
-      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60,
+      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
       env: [{ name: 'A', value: '1' }],
       secrets: [{ envName: 'DB', secret: 'db-password', version: 'latest' }],
       schedule: '0 * * * *',
@@ -119,7 +148,7 @@ describe('draftFromVersion', () => {
   })
 
   it('reads a Go version with no handler and no schedule as empty fields', () => {
-    expect(draftFromVersion({ runtime: 'go', handler: null, memoryMiB: 128, timeoutSeconds: 30, env: {}, secrets: {}, schedule: null }))
+    expect(draftFromVersion({ runtime: 'go', handler: null, memoryMiB: 128, timeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null }))
       .toMatchObject({ handler: '', schedule: '', env: [], secrets: [], memoryMiB: 256 })   // a version of the dropped 128 MiB is offered as 256
   })
 })
@@ -143,8 +172,16 @@ describe('sizeFor', () => {
 
   it('draftFromVersion offers a version made before the sizes as a size, not as its old memory', () => {
     const draft = draftFromVersion({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 384, timeoutSeconds: 30, env: {}, secrets: {}, schedule: null,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 384, timeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null,
     })
     expect(draft.memoryMiB).toBe(512)
+  })
+})
+
+describe('instance limits', () => {
+  it('are a minimum of 0 to 9 and a maximum of 1 to 10, defaulting to none kept and ten at most', () => {
+    expect([MIN_INSTANCES, MAX_MIN_INSTANCES, MIN_MAX_INSTANCES, MAX_INSTANCES]).toEqual([0, 9, 1, 10])
+    expect([DEFAULT_MIN_INSTANCES, DEFAULT_MAX_INSTANCES]).toEqual([0, 10])
+    expect(EMPTY_DRAFT).toMatchObject({ minInstances: 0, maxInstances: 10 })
   })
 })

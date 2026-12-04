@@ -40,6 +40,15 @@ describe('functionErrorText', () => {
     expect(functionErrorText(refused('FUNCTION_RUNTIME_NOT_USABLE'), en, 'deploy')).toBe(en.functionErrors.runtimeNotReady)
   })
 
+  it('words the ceiling on instances kept running and appends the server sentence with its number', () => {
+    const sentence = "The tenant's functions would keep 11 instances running; the most is 10."
+    expect(functionErrorText(refused('FUNCTION_INSTANCE_QUOTA_EXCEEDED', sentence), en))
+      .toBe(`Too many instances kept running across your functions: ${sentence}`)
+    expect(functionErrorText(refused('FUNCTION_INSTANCE_QUOTA_EXCEEDED', sentence), en, 'deploy'))
+      .toBe(`Too many instances kept running across your functions: ${sentence}`)
+    expect(functionErrorText(refused('FUNCTION_INSTANCE_QUOTA_EXCEEDED'), en)).toBe('Too many instances kept running across your functions')
+  })
+
   it('falls back to the generic sentence for an answer it does not know, or none at all', () => {
     expect(functionErrorText(refused('SOMETHING_ELSE'), en)).toBe(en.functionErrors.generic)
     expect(functionErrorText(new Error('network'), en)).toBe(en.functionErrors.generic)
@@ -48,5 +57,7 @@ describe('functionErrorText', () => {
   it('reads in Vietnamese', () => {
     expect(functionErrorText(refused('FUNCTION_CODE_TOO_LARGE'), vi)).toBe('File zip lớn hơn 50 MiB')
     expect(functionErrorText(refused('FUNCTION_ARTIFACT_UNAVAILABLE'), vi, 'keep')).toBe('Chưa xử lý được code của phiên bản đó. Hãy thử lại.')
+    expect(functionErrorText(refused('FUNCTION_INSTANCE_QUOTA_EXCEEDED', 'would keep 11; the most is 10.'), vi))
+      .toBe('Tổng số instance giữ chạy của các function vượt giới hạn: would keep 11; the most is 10.')
   })
 })
