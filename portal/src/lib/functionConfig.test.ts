@@ -120,22 +120,23 @@ describe('draftFromVersion', () => {
 
   it('reads a Go version with no handler and no schedule as empty fields', () => {
     expect(draftFromVersion({ runtime: 'go', handler: null, memoryMiB: 128, timeoutSeconds: 30, env: {}, secrets: {}, schedule: null }))
-      .toMatchObject({ handler: '', schedule: '', env: [], secrets: [] })
+      .toMatchObject({ handler: '', schedule: '', env: [], secrets: [], memoryMiB: 256 })   // a version of the dropped 128 MiB is offered as 256
   })
 })
 
 describe('MEMORY_SIZES_MIB', () => {
-  it('is the five sizes a function takes, 128 to 2048 MiB', () => {
-    expect(MEMORY_SIZES_MIB).toEqual([128, 256, 512, 1024, 2048])
+  it('is the four sizes a function takes, 256 to 2048 MiB, and the default is the smallest', () => {
+    expect(MEMORY_SIZES_MIB).toEqual([256, 512, 1024, 2048])
+    expect(DEFAULT_MEMORY_MIB).toBe(256)
     expect(MEMORY_SIZES_MIB).toContain(DEFAULT_MEMORY_MIB)
   })
 })
 
 describe('sizeFor', () => {
   it('keeps a size and lifts any other memory to the smallest size that holds it', () => {
-    expect([128, 256, 512, 1024, 2048].map(sizeFor)).toEqual([128, 256, 512, 1024, 2048])
-    expect([384, 640, 768, 1536, 100, 129].map(sizeFor)).toEqual([512, 1024, 1024, 2048, 128, 256])
-    expect([0, -5].map(sizeFor)).toEqual([128, 128])
+    expect([256, 512, 1024, 2048].map(sizeFor)).toEqual([256, 512, 1024, 2048])
+    expect([384, 640, 768, 1536, 100, 128, 129].map(sizeFor)).toEqual([512, 1024, 1024, 2048, 256, 256, 256])
+    expect([0, -5].map(sizeFor)).toEqual([256, 256])
     expect(sizeFor(4096)).toBe(2048)
     expect(sizeFor(Number.NaN)).toBe(DEFAULT_MEMORY_MIB)
   })

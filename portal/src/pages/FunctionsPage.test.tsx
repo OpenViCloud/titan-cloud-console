@@ -16,7 +16,6 @@ const hello = {
 }
 const runtimes = [{ name: 'go', supportEndsOn: null }, { name: 'python3.15', supportEndsOn: '2031-10-31' }]
 const sizes = [
-  { memoryMiB: 128, cpuMillicores: 125, pricePerHour: 21 },
   { memoryMiB: 256, cpuMillicores: 250, pricePerHour: 43 },
   { memoryMiB: 512, cpuMillicores: 500, pricePerHour: 85 },
   { memoryMiB: 1024, cpuMillicores: 1000, pricePerHour: 170 },
@@ -144,15 +143,15 @@ describe('FunctionsPage', () => {
 
   // The size is what a customer pays for, so the form says what each one costs while an instance is alive and that an idle
   // function costs nothing (titan-ops features/ovc-function/design.md#function-billing).
-  it('offers the five sizes with their CPU and what an hour of a live instance costs', async () => {
+  it('offers the four sizes with their CPU and what an hour of a live instance costs', async () => {
     withCatalog()
     renderPage()
     const dialog = await fillCreateForm()
 
     const memory = within(dialog).getByLabelText('Memory')
-    await waitFor(() => expect(within(memory).getAllByRole('option')).toHaveLength(5))
-    expect(within(memory).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['128', '256', '512', '1024', '2048'])
-    expect(within(memory).getByRole('option', { name: '128 MiB · 0.125 vCPU · 21 ₫ per hour alive' })).toBeInTheDocument()
+    await waitFor(() => expect(within(memory).getAllByRole('option')).toHaveLength(4))
+    expect(within(memory).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['256', '512', '1024', '2048'])
+    expect(within(memory).getByRole('option', { name: '256 MiB · 0.25 vCPU · 43 ₫ per hour alive' })).toBeInTheDocument()
     expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 340 ₫ per hour alive' })).toBeInTheDocument()
     expect(within(dialog).getByText(/a function with no instance costs nothing/i)).toBeInTheDocument()
   })

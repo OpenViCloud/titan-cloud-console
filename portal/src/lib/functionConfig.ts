@@ -4,12 +4,12 @@
 // named before 50 MiB go up; the server still has the last word.
 
 export const MAX_ZIP_BYTES = 50 * 1024 * 1024
-// The five sizes a function takes; the form lists what GET /v1/function-sizes sends and falls back to these
+// The four sizes a function takes; the form lists what GET /v1/function-sizes sends and falls back to these
 // while it loads (titan-ops features/ovc-function/design.md#function-billing).
-export const MEMORY_SIZES_MIB = [128, 256, 512, 1024, 2048]
+export const MEMORY_SIZES_MIB = [256, 512, 1024, 2048]
 export const MIN_TIMEOUT_SECONDS = 15
 export const MAX_TIMEOUT_SECONDS = 300
-export const DEFAULT_MEMORY_MIB = 128
+export const DEFAULT_MEMORY_MIB = 256
 export const DEFAULT_TIMEOUT_SECONDS = 30
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -141,7 +141,8 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
 
 /**
  * The size a stored memory is offered as: itself when it is one of the sizes, else the smallest size that holds it (a
- * version made before the sizes may hold another multiple of 128), so the form never shows one size and sends another.
+ * version made before the sizes, or at the dropped 128 MiB, may hold another memory), so the form never shows one size and
+ * sends another.
  */
 export function sizeFor(memoryMiB: number): number {
   // A memory that is no number (a malformed answer) is the default size, not the largest and dearest one.

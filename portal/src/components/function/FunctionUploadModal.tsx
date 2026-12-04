@@ -26,7 +26,7 @@ const selectClass =
 
 /**
  * The sizes the form lists: what the server sends, smallest first. While it has not answered (or a host answers nothing)
- * the five sizes show with no price, so the form never offers a memory the server refuses.
+ * the four sizes show with no price, so the form never offers a memory the server refuses.
  */
 function sizeOptions(sizes: FunctionSize[] | undefined): { memoryMiB: number; cpuMillicores: number; pricePerHour: number | null }[] {
   if (sizes && sizes.length > 0) {

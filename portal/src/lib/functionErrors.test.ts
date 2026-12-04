@@ -25,7 +25,7 @@ describe('functionErrorText', () => {
   })
 
   it('words a refused request and appends what the server said, for VALIDATION_ERROR and a bad name', () => {
-    expect(functionErrorText(refused('VALIDATION_ERROR', "'memoryMiB' is one of 128, 256."), en)).toBe("The request was refused: 'memoryMiB' is one of 128, 256.")
+    expect(functionErrorText(refused('VALIDATION_ERROR', "'memoryMiB' is one of 256, 512, 1024, 2048."), en)).toBe("The request was refused: 'memoryMiB' is one of 256, 512, 1024, 2048.")
     expect(functionErrorText(refused('INVALID_FUNCTION_NAME', 'bad name'), en)).toBe('The request was refused: bad name')
     expect(functionErrorText(refused('VALIDATION_ERROR'), en)).toBe('The request was refused')
   })
