@@ -149,6 +149,100 @@ describe('VmDetailPage', () => {
     })
   })
 
+  // titan-ops features/vm/design.md#vm-page — the two SSH commands of this VM, ready to copy.
+  describe('connect over SSH', () => {
+    const networkWithIpv6 = [{ id: 'n1', name: 'prod-net', publicIpv6Subnet: '2001:db8:0:1::/64' }]
+
+    function connectSection(name = 'Connect') {
+      return screen.getByRole('region', { name })
+    }
+
+    it('shows the CLI command and the IPv6 command, each with a button that copies it', async () => {
+      server.use(
+        http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])),
+        http.get('*/v1/tenant/networks', () => HttpResponse.json(networkWithIpv6)),
+      )
+      const user = userEvent.setup()
+      const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+      renderAt('/vms/vm-1')
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+      const connect = connectSection()
+      expect(within(connect).getByText('openvicloud vm ssh web-01')).toBeInTheDocument()
+      expect(within(connect).getByText('ssh ubuntu@2001:db8::11')).toBeInTheDocument()
+
+      await user.click(within(connect).getByRole('button', { name: 'Copy the CLI command' }))
+      expect(writeText).toHaveBeenLastCalledWith('openvicloud vm ssh web-01')
+      await user.click(within(connect).getByRole('button', { name: 'Copy the IPv6 command' }))
+      expect(writeText).toHaveBeenLastCalledWith('ssh ubuntu@2001:db8::11')
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Command copied'))
+    })
+
+    it('says so when the clipboard refuses', async () => {
+      server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])))
+      const user = userEvent.setup()
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+      renderAt('/vms/vm-1')
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+      await user.click(within(connectSection()).getByRole('button', { name: 'Copy the CLI command' }))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not copy. Select the command and copy it yourself.'))
+    })
+
+    it('says what each command needs, and links the CLI guide', async () => {
+      server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])))
+      renderAt('/vms/vm-1')
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+      const connect = connectSection()
+      expect(connect).toHaveTextContent('Both need one of your SSH keys in the VM.')
+      expect(connect).toHaveTextContent('Install the CLI and run openvicloud auth login first (CLI guide). It needs no public address.')
+      expect(connect).toHaveTextContent('Your computer needs IPv6, and the network’s firewall must allow TCP 22 in.')
+      expect(within(connect).getByRole('link', { name: 'CLI guide' })).toHaveAttribute('href', 'https://openvicloud.com/docs/guides/cli/')
+    })
+
+    it('shows Not enabled and no copy button for IPv6 on a network without public IPv6', async () => {
+      server.use(
+        http.get('*/v1/tenant/vms', () => HttpResponse.json([vm({ publicIpv6Address: null })])),
+        http.get('*/v1/tenant/networks', () => HttpResponse.json([{ id: 'n1', name: 'prod-net', publicIpv6Subnet: null }])),
+      )
+      renderAt('/vms/vm-1')
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+      await waitFor(() => expect(within(connectSection()).getByText('Not enabled')).toBeInTheDocument())
+      expect(within(connectSection()).queryByRole('button', { name: 'Copy the IPv6 command' })).not.toBeInTheDocument()
+      expect(connectSection()).not.toHaveTextContent('ssh ubuntu@')
+      expect(within(connectSection()).getByRole('button', { name: 'Copy the CLI command' })).toBeInTheDocument()
+    })
+
+    it('shows a dash and no copy button while the address has not shown yet', async () => {
+      server.use(
+        http.get('*/v1/tenant/vms', () => HttpResponse.json([vm({ publicIpv6Address: null })])),
+        http.get('*/v1/tenant/networks', () => HttpResponse.json(networkWithIpv6)),
+      )
+      renderAt('/vms/vm-1')
+      await waitFor(() => expect(screen.getByText('prod-net')).toBeInTheDocument())
+      expect(within(connectSection()).getByText('—')).toBeInTheDocument()
+      expect(within(connectSection()).queryByText('Not enabled')).not.toBeInTheDocument()
+      expect(within(connectSection()).queryByRole('button', { name: 'Copy the IPv6 command' })).not.toBeInTheDocument()
+    })
+
+    it('says the same in Vietnamese, and links the Vietnamese guide', async () => {
+      server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])))
+      renderWithProviders(
+        <MemoryRouter initialEntries={['/vms/vm-1']}>
+          <Routes>
+            <Route path="/vms/:vmId" element={<VmDetailPage />} />
+          </Routes>
+        </MemoryRouter>,
+        { lang: 'vi' },
+      )
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+      const connect = connectSection('Kết nối')
+      expect(connect).toHaveTextContent('Cả hai cần một SSH key của bạn đã có trong VM.')
+      expect(connect).toHaveTextContent('Cài CLI rồi chạy openvicloud auth login trước (hướng dẫn CLI). VM không cần địa chỉ công khai.')
+      expect(connect).toHaveTextContent('Máy của bạn cần có IPv6, và firewall của network phải cho TCP 22 đi vào.')
+      expect(within(connect).getByRole('link', { name: 'hướng dẫn CLI' })).toHaveAttribute('href', 'https://openvicloud.com/vi/docs/guides/cli/')
+      expect(within(connect).getByRole('button', { name: 'Sao chép câu lệnh CLI' })).toBeInTheDocument()
+    })
+  })
+
   function publicIpv6Fact() {
     return screen.getByText('Public IPv6').closest('div') as HTMLElement
   }
@@ -513,7 +607,7 @@ describe('VmDetailPage', () => {
     expect(screen.getByRole('button', { name: '24 giờ' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('opens the serial console in the Console tab, loading the terminal only then', async () => {
+  it('opens the console in the Console tab, loading the terminal only then', async () => {
     server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])))
     renderAt('/vms/vm-1')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
@@ -521,7 +615,7 @@ describe('VmDetailPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Console' }))
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Serial console' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Console' })).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
     expect(xtermLoads.count).toBe(1)
   })

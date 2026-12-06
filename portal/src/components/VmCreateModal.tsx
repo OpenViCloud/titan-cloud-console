@@ -22,10 +22,6 @@ import { USER_DATA_MAX_BYTES, userDataByteLength } from '@/lib/vmUserData'
 import { VmTemplatePicker } from '@/components/vm/VmTemplatePicker'
 import { VmSizePicker } from '@/components/vm/VmSizePicker'
 
-// The length the server accepts (titan-ops features/vm/design.md#console-password); no rule on the kind of characters.
-const CONSOLE_PASSWORD_MIN = 12
-const CONSOLE_PASSWORD_MAX = 72
-
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -76,11 +72,9 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
   const [templateId, setTemplateId] = useState('')
   const [vmOfferingId, setVmOfferingId] = useState('')
   const [sshKeyIds, setSshKeyIds] = useState<string[]>([])
-  const [consolePassword, setConsolePassword] = useState('')
   const [stopTimeout, setStopTimeout] = useState(String(STOP_TIMEOUT_DEFAULT))
   const [userData, setUserData] = useState('')
   const [nameError, setNameError] = useState('')
-  const [consolePasswordError, setConsolePasswordError] = useState('')
   const [stopTimeoutError, setStopTimeoutError] = useState('')
   const [userDataError, setUserDataError] = useState('')
   const [apiError, setApiError]   = useState('')
@@ -162,12 +156,6 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
     if (!name.trim()) { setNameError(t.vmCreate.nameRequired); return false }
     if (name.length > 64) { setNameError(t.vmCreate.nameTooLong); return false }
     setNameError('')
-    const passwordTooShort = consolePassword !== '' && consolePassword.length < CONSOLE_PASSWORD_MIN
-    if (passwordTooShort || consolePassword.length > CONSOLE_PASSWORD_MAX) {
-      setConsolePasswordError(t.vmCreate.consolePasswordLength)
-      return false
-    }
-    setConsolePasswordError('')
     // An error in the Advanced section opens it, so the reader sees the field it names.
     if (parseStopTimeout(stopTimeout) === null) {
       setStopTimeoutError(t.vmCreate.stopTimeoutRange)
@@ -197,9 +185,6 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
     try {
       const request: CreateVmRequest = {
         name, networkId: chosenNetworkId, clusterId: chosenClusterId, vmOfferingId, templateId: chosenTemplateId, sshKeyIds: pickedSshKeyIds,
-      }
-      if (consolePassword !== '') {
-        request.consolePassword = consolePassword
       }
       // The default is the server's too (a VM that sets none gets 120), so only a changed value is sent.
       const stopTimeoutSeconds = parseStopTimeout(stopTimeout)
@@ -234,10 +219,10 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
 
   function handleClose() {
     setName(''); setNetworkId(''); setClusterId('')
-    setTemplateId(''); setVmOfferingId(''); setSshKeyIds([]); setConsolePassword('')
+    setTemplateId(''); setVmOfferingId(''); setSshKeyIds([])
     setStopTimeout(String(STOP_TIMEOUT_DEFAULT))
     setUserData('')
-    setNameError(''); setConsolePasswordError(''); setStopTimeoutError(''); setUserDataError(''); setApiError('')
+    setNameError(''); setStopTimeoutError(''); setUserDataError(''); setApiError('')
     setAdvancedOpen(false)
     setLocationOpen(false)
     setSshListOpen(false)
@@ -342,56 +327,38 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
               disabled={createVm.isPending}
             />
 
-            {/* SSH keys and a console password are both optional (titan-ops features/vm/design.md#vm-create-form):
-                a VM with neither is reached by adding a key later. */}
+            {/* SSH keys are optional (titan-ops features/vm/design.md#vm-create-form): a VM with none is reached on its
+                Console tab, or by adding a key later. */}
             <fieldset className="space-y-3 border-t border-border pt-5">
               <legend className="float-left mb-1 w-full text-[13px] font-semibold text-foreground">{t.vmCreate.access}</legend>
               <p className="clear-both text-xs text-faint">{t.vmCreate.accessHint}</p>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <p id="vm-ssh-keys-label" className="text-[13px] font-medium text-soft-foreground">{t.vmCreate.sshKeys}</p>
-                  {sshKeys.length === 0 ? (
-                    <p className="rounded-md border border-border bg-card px-3 py-2 text-[13px] text-faint">
-                      {t.vmCreate.noSshKeysBefore}
-                      <Link to="/ssh-keys" className="text-primary underline-offset-2 hover:underline">{t.vmCreate.noSshKeysLink}</Link>
-                      {t.vmCreate.noSshKeysAfter}
-                    </p>
-                  ) : (
-                    <button
-                      id="vm-ssh-keys-button"
-                      type="button"
-                      aria-labelledby="vm-ssh-keys-label vm-ssh-keys-button"
-                      aria-expanded={sshListOpen}
-                      aria-controls="vm-ssh-keys-list"
-                      onClick={() => setSshListOpen(!sshListOpen)}
-                      disabled={createVm.isPending}
-                      className="flex w-full items-center justify-between rounded-md border border-border bg-popover px-3 py-2 text-left text-[13px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-40"
-                    >
-                      {sshKeysPicked}
-                      <ChevronRight
-                        className={`h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform ${sshListOpen ? 'rotate-90' : ''}`}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="console-password" className="text-[13px] font-medium text-soft-foreground">
-                    {t.vmCreate.consolePassword}
-                  </label>
-                  <Input
-                    id="console-password"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder={t.vmCreate.consolePasswordPlaceholder}
-                    value={consolePassword}
-                    onChange={e => { setConsolePassword(e.target.value); setConsolePasswordError('') }}
-                    error={consolePasswordError}
+              <div className="space-y-1.5">
+                <p id="vm-ssh-keys-label" className="text-[13px] font-medium text-soft-foreground">{t.vmCreate.sshKeys}</p>
+                {sshKeys.length === 0 ? (
+                  <p className="rounded-md border border-border bg-card px-3 py-2 text-[13px] text-faint">
+                    {t.vmCreate.noSshKeysBefore}
+                    <Link to="/ssh-keys" className="text-primary underline-offset-2 hover:underline">{t.vmCreate.noSshKeysLink}</Link>
+                    {t.vmCreate.noSshKeysAfter}
+                  </p>
+                ) : (
+                  <button
+                    id="vm-ssh-keys-button"
+                    type="button"
+                    aria-labelledby="vm-ssh-keys-label vm-ssh-keys-button"
+                    aria-expanded={sshListOpen}
+                    aria-controls="vm-ssh-keys-list"
+                    onClick={() => setSshListOpen(!sshListOpen)}
                     disabled={createVm.isPending}
-                  />
-                </div>
+                    className="flex w-full items-center justify-between rounded-md border border-border bg-popover px-3 py-2 text-left text-[13px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-40"
+                  >
+                    {sshKeysPicked}
+                    <ChevronRight
+                      className={`h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform ${sshListOpen ? 'rotate-90' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
               </div>
 
               {/* Rendered only while open, like Advanced, so a test sees the closed state. */}

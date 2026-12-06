@@ -10,9 +10,9 @@ import { getConfig } from '@/lib/config'
 import {
   closeMessage, consoleSocketUrl, newConsoleTicket, resizeFrame, ticketErrorMessage, type ConsoleMessage,
 } from '@/lib/consoleSession'
-import { runsAGuest, type VmStateFields } from '@/lib/vmState'
+import { runsAGuest, waitsOnStopDeleteOrSnapshot, type VmStateFields } from '@/lib/vmState'
 
-// titan-ops features/vm/design.md#console-tab — the VM's serial console in the browser. It never connects by itself:
+// titan-ops features/vm/design.md#console-tab — a shell in the VM, in the browser. It never connects by itself:
 // every session counts toward the tenant's five SSH and console sessions.
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'closed'
@@ -133,6 +133,17 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
   // A session already open keeps its terminal until the server ends it; the screen stays mounted so a reconnect after
   // the VM runs again writes into the same terminal.
   const offered = runsAGuest(vm) || phase === 'connecting' || phase === 'connected'
+  let hint = t.vmConsole.notRunning
+  if (offered) {
+    hint = t.vmConsole.shellHint
+  } else if (waitsOnStopDeleteOrSnapshot(vm)) {
+    hint = t.vmConsole.notRunningNow
+  }
+  // A ticket refused for the waiting request would otherwise say the same sentence twice.
+  let reason: string | null = null
+  if (message !== null && t.vmConsole[message] !== hint) {
+    reason = t.vmConsole[message]
+  }
 
   let action = (
     <Button size="sm" onClick={() => void connect()}>
@@ -155,11 +166,9 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold">{t.vmConsole.title}</h2>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">
-            {offered ? t.vmConsole.loginHint : t.vmConsole.notRunning}
-          </p>
-          {message !== null && (
-            <p role="status" className="mt-2 text-[13px] font-medium">{t.vmConsole[message]}</p>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">{hint}</p>
+          {reason !== null && (
+            <p role="status" className="mt-2 text-[13px] font-medium">{reason}</p>
           )}
         </div>
         {offered && action}

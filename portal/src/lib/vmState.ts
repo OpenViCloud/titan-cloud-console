@@ -54,6 +54,13 @@ export function runsAGuest(vm: VmStateFields): boolean {
   return RUNNING_STATUSES.has(vm.status)
 }
 
+const REQUESTS_THAT_CLOSE_THE_SHELL = new Set(['Stopping', 'Deleting', 'Snapshotting'])
+
+/** A stop, delete or snapshot waits: the guest may still run, yet no SSH or console session opens. */
+export function waitsOnStopDeleteOrSnapshot(vm: VmStateFields): boolean {
+  return REQUESTS_THAT_CLOSE_THE_SHELL.has(vm.status)
+}
+
 export function canStopVm(vm: VmStateFields): boolean {
   return STOPPABLE_STATUSES.has(vm.status)
 }
