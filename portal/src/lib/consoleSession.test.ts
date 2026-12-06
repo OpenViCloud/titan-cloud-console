@@ -53,8 +53,7 @@ describe('message when the websocket closes', () => {
   })
 
   it('names the reason the server refused the console with', () => {
-    expect(closeMessage(true, 4422, 'VM_CONSOLE_BUSY')).toBe('busy')
-    expect(closeMessage(true, 4422, 'VM_CONSOLE_UNAVAILABLE')).toBe('unavailable')
+    expect(closeMessage(true, 4422, 'VM_AGENT_NOT_READY')).toBe('agentNotReady')
     expect(closeMessage(true, 4422, 'VM_SESSION_LIMIT_REACHED')).toBe('sessionLimit')
     expect(closeMessage(true, 4422, 'VM_INVALID_STATUS')).toBe('notRunningNow')
     expect(closeMessage(true, 4403, 'TENANT_SUSPENDED')).toBe('accountNotActive')

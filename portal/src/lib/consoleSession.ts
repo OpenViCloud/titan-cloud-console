@@ -52,8 +52,7 @@ export function ticketErrorMessage(code: string | undefined): ConsoleMessage {
 // A refusal after the upgrade closes with 4000 + its HTTP status and the error code as the reason; the relay ends a
 // session with a normal close, `idle` after 30 minutes without activity.
 const REFUSALS: Record<string, ConsoleMessage> = {
-  VM_CONSOLE_BUSY: 'busy',
-  VM_CONSOLE_UNAVAILABLE: 'unavailable',
+  VM_AGENT_NOT_READY: 'agentNotReady',
   VM_SESSION_LIMIT_REACHED: 'sessionLimit',
   VM_INVALID_STATUS: 'notRunningNow',
   TENANT_SUSPENDED: 'accountNotActive',

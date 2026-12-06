@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { VmActions, VmStatusBadge, VmStatusNote } from '@/components/vm/VmActions'
+import { VmConnectPanel } from '@/components/vm/VmConnectPanel'
 import { AddSshKeyAction } from '@/components/vm/AddSshKeyDialog'
 import { VmSnapshotPanel } from '@/components/vm/VmSnapshotPanel'
 import { VmStopTimeoutPanel } from '@/components/vm/VmStopTimeoutPanel'
@@ -134,21 +135,28 @@ export function VmDetailPage() {
 
       {tab === 'overview' && (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label={t.vmDetail.details}>
-            <h2 className="px-5 py-4 text-[15px] font-semibold">{t.vmDetail.details}</h2>
-            <dl className="grid grid-cols-1 sm:grid-cols-2">
-              <Fact label={t.vmDetail.privateIpv4} mono>{vm.ipAddress ?? '—'}</Fact>
-              <Fact label={t.vmDetail.publicIpv6} mono={typeof vm.publicIpv6Address === 'string'}>
-                {vm.publicIpv6Address ?? (networkHasPublicIpv6 ? '—' : t.vmDetail.notEnabled)}
-              </Fact>
-              <Fact label={t.vmDetail.network}>{network?.name ?? vm.networkId}</Fact>
-              <Fact label={t.vmDetail.cluster}>{clusterMap.get(vm.clusterId) ?? vm.clusterId}</Fact>
-              <Fact label={t.vmDetail.template}>{templateMap.get(vm.templateId) ?? vm.templateId}</Fact>
-              <Fact label={t.vmDetail.created}>
-                {f.date(vm.createdAt)}
-              </Fact>
-            </dl>
-          </section>
+          <div className="flex min-w-0 flex-col gap-5">
+            <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label={t.vmDetail.details}>
+              <h2 className="px-5 py-4 text-[15px] font-semibold">{t.vmDetail.details}</h2>
+              <dl className="grid grid-cols-1 sm:grid-cols-2">
+                <Fact label={t.vmDetail.privateIpv4} mono>{vm.ipAddress ?? '—'}</Fact>
+                <Fact label={t.vmDetail.publicIpv6} mono={typeof vm.publicIpv6Address === 'string'}>
+                  {vm.publicIpv6Address ?? (networkHasPublicIpv6 ? '—' : t.vmDetail.notEnabled)}
+                </Fact>
+                <Fact label={t.vmDetail.network}>{network?.name ?? vm.networkId}</Fact>
+                <Fact label={t.vmDetail.cluster}>{clusterMap.get(vm.clusterId) ?? vm.clusterId}</Fact>
+                <Fact label={t.vmDetail.template}>{templateMap.get(vm.templateId) ?? vm.templateId}</Fact>
+                <Fact label={t.vmDetail.created}>
+                  {f.date(vm.createdAt)}
+                </Fact>
+              </dl>
+            </section>
+            <VmConnectPanel
+              name={vm.name}
+              publicIpv6Address={vm.publicIpv6Address}
+              networkHasPublicIpv6={networkHasPublicIpv6}
+            />
+          </div>
           <div className="flex flex-col gap-5">
             <section className="rounded-xl border border-border bg-card px-5 py-4" aria-label={t.vmDetail.costThisMonth}>
               <h2 className="text-[15px] font-semibold">{t.vmDetail.costThisMonth}</h2>

@@ -36,7 +36,6 @@ export interface CreateVmRequest {
   templateId: string
   diskSizeGb?: number
   sshKeyIds?: string[]
-  consolePassword?: string
   stopTimeoutSeconds?: number
   // Cloud-init user data, sent verbatim (titan-ops features/vm/design.md#vm-create-flow); ≤ 32768 bytes UTF-8
   // (lib/vmUserData.ts), checked client-side like the server's CreateVmValidator.

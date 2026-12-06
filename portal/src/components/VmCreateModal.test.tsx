@@ -208,10 +208,8 @@ describe('VmCreateModal', () => {
     expect(await screen.findByText('A picked SSH key no longer exists — pick again')).toBeInTheDocument()
   })
 
-  // titan-ops features/vm/design.md#console-password — the password logs in as ubuntu on the Console tab; the server
-  // keeps only its hash.
-  // titan-ops features/vm/design.md#vm-create-form — SSH keys and the console password sit under Access (optional);
-  // stop timeout and user data under Advanced, closed by default.
+  // titan-ops features/vm/design.md#vm-create-form — SSH keys sit under Access (optional); stop timeout and user data
+  // under Advanced, closed by default. No console password: the Console tab asks for none.
   describe('form sections', () => {
     let posts: Record<string, unknown>[]
     beforeEach(() => {
@@ -236,14 +234,14 @@ describe('VmCreateModal', () => {
       await chooseTheRest()
     }
 
-    it('groups SSH keys and the console password under Access (optional) and names the other ways in', async () => {
+    it('groups SSH keys under Access (optional), names the other ways in, and asks for no password', async () => {
       renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={vi.fn()} /></MemoryRouter>)
 
       const access = await screen.findByRole('group', { name: 'Access (optional)' })
-      expect(within(access).getByText('Without an SSH key, log in on the Console tab as ubuntu with the console password, which can’t be shown again, or add a key later on the VM page.')).toBeInTheDocument()
+      expect(within(access).getByText('Without an SSH key, use the Console tab, which opens a shell on the running VM, or add a key later on the VM page.')).toBeInTheDocument()
       await userEvent.click(await within(access).findByRole('button', { name: /^SSH keys/ }))
       expect(await within(access).findByRole('checkbox', { name: /laptop/ })).toBeInTheDocument()
-      expect(within(access).getByLabelText('Console password')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Console password')).not.toBeInTheDocument()
       expect(within(access).queryByRole('combobox')).not.toBeInTheDocument()
     })
 
@@ -251,7 +249,8 @@ describe('VmCreateModal', () => {
       renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={vi.fn()} /></MemoryRouter>, { lang: 'vi' })
 
       const access = await screen.findByRole('group', { name: 'Truy cập (không bắt buộc)' })
-      expect(within(access).getByText('Không có SSH key thì đăng nhập user ubuntu ở tab Console bằng mật khẩu console (không xem lại được), hoặc thêm key sau ở trang VM.')).toBeInTheDocument()
+      expect(within(access).getByText('Không có SSH key thì dùng tab Console, nơi mở shell trên VM đang chạy, hoặc thêm key sau ở trang VM.')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Mật khẩu console')).not.toBeInTheDocument()
       const advanced = screen.getByRole('button', { name: /^Nâng cao/ })
       expect(advanced).toHaveTextContent('Thời gian dừng, cloud-init user data')
       expect(advanced).toHaveAttribute('aria-expanded', 'false')
@@ -272,7 +271,7 @@ describe('VmCreateModal', () => {
       expect(screen.getByLabelText('Cloud-init user data')).toBeInTheDocument()
     })
 
-    it('creates a VM with no SSH key, no console password and Advanced never opened', async () => {
+    it('creates a VM with no SSH key and Advanced never opened, and sends no console password', async () => {
       const onOpenChange = vi.fn()
       renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={onOpenChange} /></MemoryRouter>)
       await fillTheForm()
@@ -341,93 +340,6 @@ describe('VmCreateModal', () => {
 
       expect(await screen.findByRole('button', { name: /^Advanced/ })).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryByLabelText('Stop timeout (seconds)')).not.toBeInTheDocument()
-    })
-  })
-
-  describe('console password', () => {
-    let posts: Record<string, unknown>[]
-    beforeEach(() => {
-      posts = []
-      server.use(
-        http.get('*/v1/tenant/networks', () => HttpResponse.json([activeNetwork])),
-        http.get('*/v1/clusters', () => HttpResponse.json([cluster])),
-        http.get('*/v1/templates', () => HttpResponse.json([template])),
-        http.post('*/v1/tenant/vms', async ({ request }) => {
-          posts.push(await request.json() as Record<string, unknown>)
-          return HttpResponse.json({ vmId: 'vm-new' }, { status: 202 })
-        }),
-      )
-    })
-
-    async function fillTheForm() {
-      await waitFor(() => expect(screen.queryByText(/no active networks/i)).not.toBeInTheDocument())
-      await userEvent.type(screen.getByPlaceholderText(/e\.g\. web/i), 'my-vm')
-      await chooseCluster('z1')
-      await screen.findByRole('radio', { name: /^Ubuntu 22\.04/ })
-      await chooseTheRest()
-    }
-
-    it('sends the console password with the create, typed in a hidden field', async () => {
-      const onOpenChange = vi.fn()
-      renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={onOpenChange} /></MemoryRouter>)
-      await fillTheForm()
-      const field = screen.getByLabelText('Console password')
-      expect(field.getAttribute('type')).toBe('password')
-      expect(field.getAttribute('autocomplete')).toBe('new-password')
-      expect(field.getAttribute('placeholder')).toBe('12 to 72 characters')
-      await userEvent.type(field, 'correct horse battery')
-      await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
-
-      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-      expect(posts.at(-1)?.consolePassword).toBe('correct horse battery')
-    })
-
-    it('sends no console password when the field is left empty', async () => {
-      const onOpenChange = vi.fn()
-      renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={onOpenChange} /></MemoryRouter>)
-      await fillTheForm()
-      await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
-
-      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-      expect(posts).toHaveLength(1)
-      expect(posts[0]).not.toHaveProperty('consolePassword')
-    })
-
-    it.each([
-      ['11', 'a'.repeat(11)],
-      ['73', 'a'.repeat(73)],
-    ])('refuses a console password of %s characters and sends nothing', async (_, password) => {
-      renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={vi.fn()} /></MemoryRouter>)
-      await fillTheForm()
-      await userEvent.type(screen.getByLabelText('Console password'), password)
-      await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
-
-      expect(await screen.findByText('The console password must be 12 to 72 characters.')).toBeInTheDocument()
-      expect(posts).toHaveLength(0)
-    })
-
-    it('accepts 12 and 72 characters', async () => {
-      for (const password of ['a'.repeat(12), 'a'.repeat(72)]) {
-        const onOpenChange = vi.fn()
-        const { unmount } = renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={onOpenChange} /></MemoryRouter>)
-        await fillTheForm()
-        await userEvent.type(screen.getByLabelText('Console password'), password)
-        await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
-
-        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-        expect(posts.at(-1)?.consolePassword).toBe(password)
-        unmount()
-      }
-    })
-
-    it('speaks Vietnamese: label, placeholder and the length error', async () => {
-      renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={vi.fn()} /></MemoryRouter>, { lang: 'vi' })
-      await userEvent.type(await screen.findByLabelText('Mật khẩu console'), 'short')
-      await userEvent.type(screen.getByPlaceholderText(/web/i), 'my-vm')
-      await userEvent.click(screen.getByRole('button', { name: 'Tạo VM' }))
-
-      expect(screen.getByLabelText('Mật khẩu console').getAttribute('placeholder')).toBe('12 đến 72 ký tự')
-      expect(await screen.findByText('Mật khẩu console phải từ 12 đến 72 ký tự.')).toBeInTheDocument()
     })
   })
 

@@ -118,6 +118,7 @@ function VmWhoseStatusChanges() {
   const [status, setStatus] = useState('Running')
   return (
     <>
+      <button type="button" onClick={() => setStatus('Stopping')}>VM stopping</button>
       <button type="button" onClick={() => setStatus('Stopped')}>VM stops</button>
       <button type="button" onClick={() => setStatus('Running')}>VM runs</button>
       <VmConsolePanel vm={{ ...runningVm, status }} />
@@ -147,9 +148,10 @@ describe('VmConsolePanel', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('says how to log in and waits for Connect: a session counts toward the tenant\'s five', () => {
+  it('says whose shell it opens, with no password, and waits for Connect: a session counts toward the tenant\'s five', () => {
     renderWithProviders(<VmConsolePanel vm={runningVm} />)
-    expect(screen.getByText(/Log in as ubuntu with the console password set when the VM was created/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Console' })).toBeInTheDocument()
+    expect(screen.getByText('Opens a shell as the user ubuntu, who can use sudo, through the guest agent in the VM. No password is asked.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled()
     expect(FakeWebSocket.sockets).toHaveLength(0)
   })
@@ -197,9 +199,9 @@ describe('VmConsolePanel', () => {
     const socket = await connect()
     act(() => socket.open())
 
-    act(() => socket.serverClose(4422, 'VM_CONSOLE_BUSY'))
+    act(() => socket.serverClose(4422, 'VM_AGENT_NOT_READY'))
 
-    expect(screen.getByText('Another console session is open on this VM. Close it, then connect again.')).toBeInTheDocument()
+    expect(screen.getByText('The VM is still starting, or its guest agent is not running. Try again in a minute.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
     expect(xterm.terminals[0].disposed).toBe(false)
   })
@@ -311,16 +313,38 @@ describe('VmConsolePanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  // A stop, delete or snapshot that waits still has the instance running: "opens while the VM is running" would mislead.
+  it.each(['Stopping', 'Deleting', 'Snapshotting'])('says a waiting request keeps the console closed while the VM is %s', status => {
+    renderWithProviders(<VmConsolePanel vm={{ ...runningVm, status }} />)
+    expect(screen.getByText('The console opens only while the VM runs with no stop, delete or snapshot waiting. Try again then.')).toBeInTheDocument()
+    expect(screen.queryByText('The console opens while the VM is running.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('says a waiting request once, when the ticket was refused for it too', async () => {
+    server.use(http.post('*/v1/tenant/vms/vm-1/console-tickets', () =>
+      HttpResponse.json({ code: 'VM_INVALID_STATUS', status: 422 }, { status: 422 })))
+    renderWithProviders(<VmWhoseStatusChanges />)
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    const refusal = 'The console opens only while the VM runs with no stop, delete or snapshot waiting. Try again then.'
+    await waitFor(() => expect(screen.getByText(refusal)).toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: 'VM stopping' }))
+
+    expect(screen.getAllByText(refusal)).toHaveLength(1)
+  })
+
   it('speaks Vietnamese', async () => {
     acceptTickets()
     renderWithProviders(<VmConsolePanel vm={runningVm} />, { lang: 'vi' })
-    expect(screen.getByText(/Đăng nhập bằng user ubuntu/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Console' })).toBeInTheDocument()
+    expect(screen.getByText('Mở shell của user ubuntu (dùng được sudo) qua guest agent trong VM. Không hỏi mật khẩu.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Kết nối' }))
     await waitFor(() => expect(FakeWebSocket.sockets).toHaveLength(1))
     const socket = FakeWebSocket.sockets[0]
     act(() => socket.open())
-    act(() => socket.serverClose(4422, 'VM_CONSOLE_UNAVAILABLE'))
-    expect(screen.getByText('Console của VM này hiện không dùng được.')).toBeInTheDocument()
+    act(() => socket.serverClose(4422, 'VM_AGENT_NOT_READY'))
+    expect(screen.getByText('VM còn đang khởi động, hoặc guest agent trong VM không chạy. Hãy thử lại sau một phút.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kết nối lại' })).toBeInTheDocument()
   })
 })
