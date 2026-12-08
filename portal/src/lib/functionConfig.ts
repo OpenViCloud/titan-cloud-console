@@ -8,7 +8,10 @@ export const MAX_ZIP_BYTES = 50 * 1024 * 1024
 // while it loads (titan-ops features/ovc-function/design.md#function-billing).
 export const MEMORY_SIZES_MIB = [256, 512, 1024, 2048]
 export const MIN_TIMEOUT_SECONDS = 15
-export const MAX_TIMEOUT_SECONDS = 300
+// A call through the internet is cut at about 100 seconds, so the URL's timeout stops at 60; a run of the schedule has its own
+// timeout, up to 300 (titan-ops features/ovc-function/design.md#function-limits).
+export const MAX_TIMEOUT_SECONDS = 60
+export const MAX_CRON_TIMEOUT_SECONDS = 300
 export const DEFAULT_MEMORY_MIB = 256
 export const DEFAULT_TIMEOUT_SECONDS = 30
 // Instances a version keeps running at least (0 = none, the function may idle) and lets run at most; the minimum is
@@ -43,6 +46,8 @@ export interface ConfigDraft {
   handler: string
   memoryMiB: number
   timeoutSeconds: number
+  // How long one run of the schedule may last; null leaves it out, and the server takes timeoutSeconds. Only with a schedule.
+  cronTimeoutSeconds: number | null
   minInstances: number
   maxInstances: number
   env: EnvRow[]
@@ -55,6 +60,7 @@ export const EMPTY_DRAFT: ConfigDraft = {
   handler: '',
   memoryMiB: DEFAULT_MEMORY_MIB,
   timeoutSeconds: DEFAULT_TIMEOUT_SECONDS,
+  cronTimeoutSeconds: null,
   minInstances: DEFAULT_MIN_INSTANCES,
   maxInstances: DEFAULT_MAX_INSTANCES,
   env: [],
@@ -76,6 +82,7 @@ export type ConfigProblem =
   | { kind: 'handlerRequired' }
   | { kind: 'handlerInvalid' }
   | { kind: 'timeoutInvalid' }
+  | { kind: 'cronTimeoutInvalid' }
   | { kind: 'instancesInvalid' }
   | { kind: 'envNameInvalid'; name: string }
   | { kind: 'envNameReserved'; name: string }
@@ -103,6 +110,10 @@ export function firstProblem(draft: ConfigDraft): ConfigProblem | null {
   }
   if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < MIN_TIMEOUT_SECONDS || draft.timeoutSeconds > MAX_TIMEOUT_SECONDS) {
     return { kind: 'timeoutInvalid' }
+  }
+  const cron = draft.cronTimeoutSeconds
+  if (draft.schedule.trim() !== '' && cron !== null && (!Number.isInteger(cron) || cron < MIN_TIMEOUT_SECONDS || cron > MAX_CRON_TIMEOUT_SECONDS)) {
+    return { kind: 'cronTimeoutInvalid' }
   }
   if (
     !Number.isInteger(draft.minInstances) || draft.minInstances < MIN_INSTANCES || draft.minInstances > MAX_MIN_INSTANCES ||
@@ -157,6 +168,9 @@ export function toUploadConfig(draft: ConfigDraft): Record<string, unknown> {
   }
   if (draft.schedule.trim() !== '') {
     config.schedule = draft.schedule.trim().split(/\s+/).join(' ')
+    if (draft.cronTimeoutSeconds !== null) {
+      config.cronTimeoutSeconds = draft.cronTimeoutSeconds
+    }
   }
   return config
 }
@@ -181,19 +195,26 @@ export function draftFromVersion(version: {
   handler: string | null
   memoryMiB: number
   timeoutSeconds: number
+  cronTimeoutSeconds: number
   minInstances: number
   maxInstances: number
   env: Record<string, string>
   secrets: Record<string, { secret: string; version: number }>
   schedule: string | null
 }): ConfigDraft {
+  // A version made before the URL's timeout stopped at 60 may hold more: the form shows the most it takes, so it never shows a
+  // timeout it would refuse. A cron timeout that is the timeout's own is left unset, as the server would take it; a version
+  // that has no schedule has none.
+  const timeoutSeconds = Math.min(version.timeoutSeconds, MAX_TIMEOUT_SECONDS)
   return {
     runtime: version.runtime,
     handler: version.handler ?? '',
     memoryMiB: sizeFor(version.memoryMiB),
-    timeoutSeconds: version.timeoutSeconds,
-    minInstances: version.minInstances,
-    maxInstances: version.maxInstances,
+    timeoutSeconds,
+    cronTimeoutSeconds: version.schedule !== null && version.cronTimeoutSeconds !== timeoutSeconds ? version.cronTimeoutSeconds : null,
+    // A control plane older than the instance numbers sends none: the defaults, not undefined.
+    minInstances: version.minInstances ?? DEFAULT_MIN_INSTANCES,
+    maxInstances: version.maxInstances ?? DEFAULT_MAX_INSTANCES,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
     secrets: Object.entries(version.secrets).map(([envName, ref]) => ({ envName, secret: ref.secret, version: 'latest' })),
     schedule: version.schedule ?? '',

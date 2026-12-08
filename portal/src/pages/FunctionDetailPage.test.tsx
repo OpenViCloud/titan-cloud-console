@@ -18,11 +18,11 @@ const hello: CloudFunction = {
   createdAt: '2026-11-29T08:00:00Z',
 }
 const v2 = {
-  id: 'v2', number: 2, runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60,
+  id: 'v2', number: 2, runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, cronTimeoutSeconds: 120,
   minInstances: 2, maxInstances: 5, codeSha256: 'ab', codeBytes: 100, env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 3 } },
   schedule: '*/5 * * * *', createdAt: '2026-11-29T09:00:00Z',
 }
-const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
+const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, cronTimeoutSeconds: 60, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
 
 function serve(fn = hello) {
   server.use(
@@ -79,8 +79,9 @@ describe('FunctionDetailPage', () => {
     renderPage()
     await userEvent.click(await screen.findByRole('tab', { name: 'Versions' }))
     const newest = await screen.findByTestId('version-2')
-    expect(within(newest).getByText(/512 MiB · 60 s timeout · instances min 2 · max 5/)).toBeInTheDocument()
-    expect(within(screen.getByTestId('version-1')).getByText(/instances min 0 · max 10/)).toBeInTheDocument()
+    expect(within(newest).getByText(/512 MiB · 60 s timeout · 120 s run timeout · instances min 2 · max 5/)).toBeInTheDocument()
+    // A version with no schedule has no runs to give a timeout.
+    expect(within(screen.getByTestId('version-1')).getByText(/60 s timeout · instances min 0 · max 10/)).toBeInTheDocument()
     expect(within(newest).queryByText(/instances min 5 · max 2/)).not.toBeInTheDocument()
   })
 
@@ -206,7 +207,7 @@ describe('FunctionDetailPage', () => {
       reader.readAsText(form.get('config') as Blob)
     })
     expect(JSON.parse(config)).toEqual({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, cronTimeoutSeconds: 120, minInstances: 2, maxInstances: 5,
       env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
     })
   })
@@ -253,7 +254,7 @@ describe('FunctionDetailPage', () => {
     const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f1/versions')![1] as FormData
     expect(form.get('code')).toBeNull()
     expect(await readConfig(form)).toEqual({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 512, timeoutSeconds: 60, cronTimeoutSeconds: 120, minInstances: 2, maxInstances: 5,
       env: { LOG_LEVEL: 'debug' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 'latest' } }, schedule: '*/5 * * * *',
       fromVersionId: 'v2',
     })
