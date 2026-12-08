@@ -206,14 +206,13 @@ export function draftFromVersion(version: {
   // timeout it would refuse. A cron timeout that is the timeout's own is left unset, as the server would take it; a version
   // that has no schedule has none.
   const timeoutSeconds = Math.min(version.timeoutSeconds, MAX_TIMEOUT_SECONDS)
-  // A control plane that does not send the numbers yet (a version read from one older than the form) gets the defaults, not undefined.
-  const cronTimeout = version.cronTimeoutSeconds ?? version.timeoutSeconds
   return {
     runtime: version.runtime,
     handler: version.handler ?? '',
     memoryMiB: sizeFor(version.memoryMiB),
     timeoutSeconds,
-    cronTimeoutSeconds: version.schedule !== null && cronTimeout !== timeoutSeconds ? cronTimeout : null,
+    cronTimeoutSeconds: version.schedule !== null && version.cronTimeoutSeconds !== timeoutSeconds ? version.cronTimeoutSeconds : null,
+    // A control plane older than the instance numbers sends none: the defaults, not undefined, so the form is not locked by instancesInvalid.
     minInstances: version.minInstances ?? DEFAULT_MIN_INSTANCES,
     maxInstances: version.maxInstances ?? DEFAULT_MAX_INSTANCES,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),

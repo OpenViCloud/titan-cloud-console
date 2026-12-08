@@ -22,7 +22,7 @@ const v2 = {
   minInstances: 2, maxInstances: 5, codeSha256: 'ab', codeBytes: 100, env: { LOG_LEVEL: 'info' }, secrets: { DB_PASSWORD: { secret: 'db-password', version: 3 } },
   schedule: '*/5 * * * *', createdAt: '2026-11-29T09:00:00Z',
 }
-const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
+const v1 = { ...v2, id: 'v1', number: 1, memoryMiB: 128, cronTimeoutSeconds: 60, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null, createdAt: '2026-11-29T08:30:00Z' }
 
 function serve(fn = hello) {
   server.use(

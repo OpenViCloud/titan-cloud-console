@@ -179,11 +179,12 @@ describe('draftFromVersion', () => {
     expect(draftFromVersion({ ...stored, timeoutSeconds: 30, cronTimeoutSeconds: 120, schedule: null }).cronTimeoutSeconds).toBeNull()
   })
 
-  it('reads a version from a control plane that sends neither the run timeout nor the minimum instances as the defaults', () => {
-    const bare: Partial<Parameters<typeof draftFromVersion>[0]> = { ...stored, timeoutSeconds: 30, schedule: '0 * * * *' }
+  it('reads a version from a control plane that sends no instance numbers as the defaults', () => {
+    const bare: Partial<Parameters<typeof draftFromVersion>[0]> = { ...stored, timeoutSeconds: 30, cronTimeoutSeconds: 30, schedule: '0 * * * *' }
     delete bare.minInstances
+    delete bare.maxInstances
     const draft = draftFromVersion(bare as Parameters<typeof draftFromVersion>[0])
-    expect(draft).toMatchObject({ cronTimeoutSeconds: null, minInstances: DEFAULT_MIN_INSTANCES })
+    expect(draft).toMatchObject({ minInstances: DEFAULT_MIN_INSTANCES, maxInstances: DEFAULT_MAX_INSTANCES })
     expect(firstProblem(draft)).toBeNull()
   })
 
