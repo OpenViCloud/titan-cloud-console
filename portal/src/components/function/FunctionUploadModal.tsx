@@ -11,7 +11,7 @@ import {
 } from '@/hooks/useFunctions'
 import { useFunctionSecrets } from '@/hooks/useFunctionSecrets'
 import {
-  EMPTY_DRAFT, MAX_INSTANCES, MAX_MIN_INSTANCES, MAX_TIMEOUT_SECONDS, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, MIN_INSTANCES, MIN_MAX_INSTANCES, MIN_TIMEOUT_SECONDS,
+  EMPTY_DRAFT, MAX_INSTANCES, MAX_MIN_INSTANCES, MAX_CRON_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, MAX_ZIP_BYTES, MEMORY_SIZES_MIB, MIN_INSTANCES, MIN_MAX_INSTANCES, MIN_TIMEOUT_SECONDS,
   firstProblem, takesHandler, toUploadConfig, type ConfigDraft, type ConfigProblem,
 } from '@/lib/functionConfig'
 import { functionErrorText } from '@/lib/functionErrors'
@@ -42,6 +42,7 @@ function problemText(problem: ConfigProblem, t: Messages): string {
     case 'handlerRequired': return t.functionForm.handlerRequired
     case 'handlerInvalid': return t.functionForm.handlerInvalid
     case 'timeoutInvalid': return t.functionForm.timeoutInvalid
+    case 'cronTimeoutInvalid': return t.functionForm.cronTimeoutInvalid
     case 'instancesInvalid': return t.functionForm.instancesInvalid
     case 'envNameInvalid': return t.functionForm.envNameInvalid(problem.name)
     case 'envNameReserved': return t.functionForm.envNameReserved(problem.name)
@@ -272,7 +273,9 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
                 value={draft.timeoutSeconds}
                 onChange={e => set('timeoutSeconds', Number(e.target.value))}
                 disabled={locked}
+                aria-describedby="function-timeout-hint"
               />
+              <p id="function-timeout-hint" className="text-xs text-faint">{t.functionForm.timeoutHint}</p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="function-min-instances" className={fieldClass}>{t.functionForm.minInstances}</label>
@@ -401,6 +404,23 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
             />
             <p id="function-schedule-hint" className="text-xs text-faint">{t.functionForm.scheduleHint}</p>
           </div>
+
+          {draft.schedule.trim() !== '' && (
+            <div className="space-y-1.5">
+              <label htmlFor="function-cron-timeout" className={fieldClass}>{t.functionForm.cronTimeout}</label>
+              <Input
+                id="function-cron-timeout"
+                type="number"
+                min={MIN_TIMEOUT_SECONDS}
+                max={MAX_CRON_TIMEOUT_SECONDS}
+                value={draft.cronTimeoutSeconds ?? ''}
+                onChange={e => set('cronTimeoutSeconds', e.target.value === '' ? null : Number(e.target.value))}
+                disabled={locked}
+                aria-describedby="function-cron-timeout-hint"
+              />
+              <p id="function-cron-timeout-hint" className="text-xs text-faint">{t.functionForm.cronTimeoutHint}</p>
+            </div>
+          )}
 
           {keepable !== undefined && (
             <fieldset className="space-y-2">

@@ -26,6 +26,8 @@ export interface FunctionVersion {
   handler: string | null
   memoryMiB: number
   timeoutSeconds: number
+  // How long one run of the schedule may last; the timeout's value when the version named none.
+  cronTimeoutSeconds: number
   minInstances: number
   maxInstances: number
   codeSha256: string

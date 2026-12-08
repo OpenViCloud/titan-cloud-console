@@ -26,13 +26,27 @@ describe('firstProblem', () => {
     expect(firstProblem({ ...EMPTY_DRAFT, runtime: 'go' })).toBeNull()
   })
 
-  it('keeps the timeout between 15 and 300 whole seconds', () => {
-    expect(firstProblem({ ...python, timeoutSeconds: 0 })).toEqual({ kind: 'timeoutInvalid' })
-    expect(firstProblem({ ...python, timeoutSeconds: 14 })).toEqual({ kind: 'timeoutInvalid' })
-    expect(firstProblem({ ...python, timeoutSeconds: 15 })).toBeNull()
-    expect(firstProblem({ ...python, timeoutSeconds: 301 })).toEqual({ kind: 'timeoutInvalid' })
-    expect(firstProblem({ ...python, timeoutSeconds: 1.5 })).toEqual({ kind: 'timeoutInvalid' })
-    expect(firstProblem({ ...python, timeoutSeconds: 300 })).toBeNull()
+  it('keeps the timeout between 15 and 60 whole seconds, with or without a schedule', () => {
+    for (const schedule of ['', '0 * * * *']) {
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 0 })).toEqual({ kind: 'timeoutInvalid' })
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 14 })).toEqual({ kind: 'timeoutInvalid' })
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 15 })).toBeNull()
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 60 })).toBeNull()
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 61 })).toEqual({ kind: 'timeoutInvalid' })
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 1.5 })).toEqual({ kind: 'timeoutInvalid' })
+      expect(firstProblem({ ...python, schedule, timeoutSeconds: 300 })).toEqual({ kind: 'timeoutInvalid' })
+    }
+  })
+
+  it('keeps the run timeout of a schedule between 15 and 300 whole seconds, and ignores one with no schedule', () => {
+    const scheduled = { ...python, schedule: '0 * * * *' }
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: null })).toBeNull()
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: 14 })).toEqual({ kind: 'cronTimeoutInvalid' })
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: 15 })).toBeNull()
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: 300 })).toBeNull()
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: 301 })).toEqual({ kind: 'cronTimeoutInvalid' })
+    expect(firstProblem({ ...scheduled, cronTimeoutSeconds: 90.5 })).toEqual({ kind: 'cronTimeoutInvalid' })
+    expect(firstProblem({ ...python, cronTimeoutSeconds: 301 })).toBeNull()
   })
 
   it('keeps the minimum instances 0 to 9, the maximum 1 to 10, whole numbers, the minimum below the maximum', () => {
@@ -129,6 +143,12 @@ describe('toUploadConfig', () => {
     })
   })
 
+  it('sends the run timeout only with a schedule, and none when it is left out', () => {
+    expect(toUploadConfig({ ...python, schedule: '0 * * * *', cronTimeoutSeconds: 120 })).toMatchObject({ timeoutSeconds: 30, cronTimeoutSeconds: 120 })
+    expect(toUploadConfig({ ...python, schedule: '0 * * * *', cronTimeoutSeconds: null })).not.toHaveProperty('cronTimeoutSeconds')
+    expect(toUploadConfig({ ...python, schedule: '', cronTimeoutSeconds: 120 })).not.toHaveProperty('cronTimeoutSeconds')
+  })
+
   it('sends no handler for Go', () => {
     expect(toUploadConfig({ ...EMPTY_DRAFT, runtime: 'go', handler: 'ignored.handler' })).not.toHaveProperty('handler')
   })
@@ -137,10 +157,10 @@ describe('toUploadConfig', () => {
 describe('draftFromVersion', () => {
   it('starts a new version from the one before it, each secret at latest so a new value reaches the function', () => {
     expect(draftFromVersion({
-      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
+      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, cronTimeoutSeconds: 120, minInstances: 2, maxInstances: 5,
       env: { A: '1' }, secrets: { DB: { secret: 'db-password', version: 3 } }, schedule: '0 * * * *',
     })).toEqual({
-      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, minInstances: 2, maxInstances: 5,
+      runtime: 'nodejs26', handler: 'index.handler', memoryMiB: 256, timeoutSeconds: 60, cronTimeoutSeconds: 120, minInstances: 2, maxInstances: 5,
       env: [{ name: 'A', value: '1' }],
       secrets: [{ envName: 'DB', secret: 'db-password', version: 'latest' }],
       schedule: '0 * * * *',
@@ -148,8 +168,29 @@ describe('draftFromVersion', () => {
   })
 
   it('reads a Go version with no handler and no schedule as empty fields', () => {
-    expect(draftFromVersion({ runtime: 'go', handler: null, memoryMiB: 128, timeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null }))
+    expect(draftFromVersion({ runtime: 'go', handler: null, memoryMiB: 128, timeoutSeconds: 30, cronTimeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null }))
       .toMatchObject({ handler: '', schedule: '', env: [], secrets: [], memoryMiB: 256 })   // a version of the dropped 128 MiB is offered as 256
+  })
+
+  const stored = { runtime: 'python3.15', handler: 'main.handler', memoryMiB: 256, minInstances: 0, maxInstances: 10, env: {}, secrets: {} }
+
+  it('leaves the run timeout unset when it is the timeout, and when the version has no schedule', () => {
+    expect(draftFromVersion({ ...stored, timeoutSeconds: 30, cronTimeoutSeconds: 30, schedule: '0 * * * *' }).cronTimeoutSeconds).toBeNull()
+    expect(draftFromVersion({ ...stored, timeoutSeconds: 30, cronTimeoutSeconds: 120, schedule: null }).cronTimeoutSeconds).toBeNull()
+  })
+
+  it('reads a version from a control plane that sends neither the run timeout nor the minimum instances as the defaults', () => {
+    const bare: Partial<Parameters<typeof draftFromVersion>[0]> = { ...stored, timeoutSeconds: 30, schedule: '0 * * * *' }
+    delete bare.minInstances
+    const draft = draftFromVersion(bare as Parameters<typeof draftFromVersion>[0])
+    expect(draft).toMatchObject({ cronTimeoutSeconds: null, minInstances: DEFAULT_MIN_INSTANCES })
+    expect(firstProblem(draft)).toBeNull()
+  })
+
+  it('offers a version made before the URL stopped at 60 seconds as the most it takes, keeping a run timeout that was the longer one', () => {
+    expect(draftFromVersion({ ...stored, timeoutSeconds: 200, cronTimeoutSeconds: 200, schedule: null })).toMatchObject({ timeoutSeconds: 60, cronTimeoutSeconds: null })
+    expect(draftFromVersion({ ...stored, timeoutSeconds: 200, cronTimeoutSeconds: 200, schedule: '0 * * * *' })).toMatchObject({ timeoutSeconds: 60, cronTimeoutSeconds: 200 })
+    expect(draftFromVersion({ ...stored, timeoutSeconds: 60, cronTimeoutSeconds: 60, schedule: '0 * * * *' })).toMatchObject({ timeoutSeconds: 60, cronTimeoutSeconds: null })
   })
 })
 
@@ -172,7 +213,7 @@ describe('sizeFor', () => {
 
   it('draftFromVersion offers a version made before the sizes as a size, not as its old memory', () => {
     const draft = draftFromVersion({
-      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 384, timeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null,
+      runtime: 'python3.15', handler: 'main.handler', memoryMiB: 384, timeoutSeconds: 30, cronTimeoutSeconds: 30, minInstances: 0, maxInstances: 10, env: {}, secrets: {}, schedule: null,
     })
     expect(draft.memoryMiB).toBe(512)
   })

@@ -166,7 +166,34 @@ describe('FunctionsPage', () => {
 
     const timeout = within(dialog).getByLabelText('Timeout (seconds)')
     expect(timeout).toHaveAttribute('min', '15')
-    expect(timeout).toHaveAttribute('max', '300')
+    expect(timeout).toHaveAttribute('max', '60')
+    expect(within(dialog).getByText('How long a call to the function\'s URL may last, 15 to 60 seconds.')).toBeInTheDocument()
+  })
+
+  // A call through the internet is cut at about 100 seconds, so a scheduled run is the only thing that may last longer; its
+  // timeout is a field of its own, there only while there is a schedule.
+  it('asks for the run timeout of a schedule only once there is a schedule, and sends it with the config', async () => {
+    withCatalog()
+    server.use(
+      http.post('*/v1/tenant/functions', () => HttpResponse.json({ functionId: 'f9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/versions', () => HttpResponse.json({ versionId: 'v9' }, { status: 201 })),
+      http.post('*/v1/tenant/functions/f9/deploy', () => new HttpResponse(null, { status: 202 })),
+    )
+    const post = vi.spyOn(api, 'post')
+    renderPage()
+    const dialog = await fillCreateForm()
+    expect(within(dialog).queryByLabelText('Run timeout (seconds)')).not.toBeInTheDocument()
+
+    await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
+    const run = within(dialog).getByLabelText('Run timeout (seconds)')
+    expect([run.getAttribute('min'), run.getAttribute('max')]).toEqual(['15', '300'])
+    expect(run).toHaveValue(null)
+    await userEvent.type(run, '120')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+
+    await waitFor(() => expect(post.mock.calls.some(([url]) => url === '/v1/tenant/functions/f9/versions')).toBe(true))
+    const form = post.mock.calls.find(([url]) => url === '/v1/tenant/functions/f9/versions')![1] as FormData
+    expect(JSON.parse(await readText(form.get('config') as Blob))).toMatchObject({ timeoutSeconds: 30, cronTimeoutSeconds: 120, schedule: '*/5 * * * *' })
   })
 
   it('limits the instances to 0 to 9 kept and 1 to 10 at most, and says the ceiling over all the functions', async () => {
