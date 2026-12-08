@@ -212,7 +212,7 @@ export function draftFromVersion(version: {
     memoryMiB: sizeFor(version.memoryMiB),
     timeoutSeconds,
     cronTimeoutSeconds: version.schedule !== null && version.cronTimeoutSeconds !== timeoutSeconds ? version.cronTimeoutSeconds : null,
-    // A control plane older than the instance numbers sends none: the defaults, not undefined, so the form is not locked by instancesInvalid.
+    // A control plane older than the instance numbers sends none: the defaults, not undefined.
     minInstances: version.minInstances ?? DEFAULT_MIN_INSTANCES,
     maxInstances: version.maxInstances ?? DEFAULT_MAX_INSTANCES,
     env: Object.entries(version.env).map(([name, value]) => ({ name, value })),
