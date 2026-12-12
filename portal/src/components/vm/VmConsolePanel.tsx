@@ -58,7 +58,7 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
   const [message, setMessage] = useState<ConsoleMessage | null>(null)
   const [display, setDisplay] = useState<Display>('page')
   const [screenHeight, setScreenHeight] = useState(MIN_SCREEN_HEIGHT)
-  const [buffer, setBuffer] = useState<'normal' | 'alternate'>('normal')
+  const [history, setHistory] = useState<'scrolls' | 'none'>('none')
   const panelRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
@@ -70,7 +70,7 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
 
   useEffect(() => {
     unmountedRef.current = false
-    // The browser also leaves full screen by itself (Esc where no lock holds it): the panel goes back to the page then.
+    // The browser also leaves full screen by itself (Esc, or a held Esc under a keyboard lock): the panel goes back then.
     const followFullScreen = () => {
       const inFullScreen = document.fullscreenElement != null && document.fullscreenElement === panelRef.current
       setDisplay(current => {
@@ -117,8 +117,15 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
     created.open(screenRef.current)
     const encoder = new TextEncoder()
     created.onData(data => sendWhenOpen(socketRef.current, encoder.encode(data)))
-    created.onResize(({ cols, rows }) => sendWhenOpen(socketRef.current, resizeFrame(cols, rows)))
-    created.buffer.onBufferChange(active => setBuffer(active.type))
+    // History to scroll: the active buffer holds more lines than the rows. Never on the alternate screen (vim, less),
+    // nor after clear; the scrollbar shows only then (index.css).
+    const followHistory = () => setHistory(created.buffer.active.length > created.rows ? 'scrolls' : 'none')
+    created.onResize(({ cols, rows }) => {
+      sendWhenOpen(socketRef.current, resizeFrame(cols, rows))
+      followHistory()
+    })
+    created.onWriteParsed(followHistory)
+    created.buffer.onBufferChange(followHistory)
     terminalRef.current = created
     fitRef.current = fit
   }, [phase])
@@ -303,7 +310,7 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
       <div
         ref={screenRef}
         aria-label={t.vmConsole.terminal}
-        data-buffer={buffer}
+        data-history={history}
         style={shown && !covering ? { height: screenHeight } : undefined}
         className={cn(
           'console-screen',

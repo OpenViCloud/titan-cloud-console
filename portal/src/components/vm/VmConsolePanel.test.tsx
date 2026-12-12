@@ -17,16 +17,29 @@ const xterm = vi.hoisted(() => {
     constructor(options: Record<string, unknown> = {}) {
       this.options = options
     }
-    private bufferListeners: ((buffer: { type: 'normal' | 'alternate' }) => void)[] = []
+    private bufferListeners: (() => void)[] = []
+    private writeListeners: (() => void)[] = []
+    // Lines of the active buffer: as many as the rows until output scrolls off the top.
     buffer = {
-      onBufferChange: (listener: (buffer: { type: 'normal' | 'alternate' }) => void) => {
+      active: { length: 24 },
+      onBufferChange: (listener: () => void) => {
         this.bufferListeners.push(listener)
         return { dispose() {} }
       },
     }
-    // What vim or less does when it starts and when it quits.
-    switchBuffer(type: 'normal' | 'alternate') {
-      this.bufferListeners.forEach(listener => listener({ type }))
+    onWriteParsed(listener: () => void) {
+      this.writeListeners.push(listener)
+      return { dispose() {} }
+    }
+    // Output that leaves `length` lines in the active buffer (100 after a long listing, 24 after clear).
+    wrote(length: number) {
+      this.buffer.active.length = length
+      this.writeListeners.forEach(listener => listener())
+    }
+    // vim or less starts (an alternate buffer, as long as the rows) or quits (back to the normal buffer's lines).
+    switchBuffer(length: number) {
+      this.buffer.active.length = length
+      this.bufferListeners.forEach(listener => listener())
     }
     written: (string | Uint8Array)[] = []
     parent: HTMLElement | null = null
@@ -515,7 +528,7 @@ describe('VmConsolePanel', () => {
         await waitFor(() => expect(lock).toHaveBeenCalledWith(['Escape']))
         expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
 
-        // The browser leaves full screen by itself (Esc where no lock holds it): the panel goes back to its place.
+        // The browser leaves full screen by itself (Esc, or a held Esc under a keyboard lock): the panel goes back to its place.
         fullscreenElement = null
         act(() => document.dispatchEvent(new Event('fullscreenchange')))
         expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
@@ -540,16 +553,32 @@ describe('VmConsolePanel', () => {
       expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument()
     })
 
-    it('keeps 5000 lines of history, and tells the page when vim or less takes the screen', async () => {
+    it('keeps 5000 lines of history, and tells the page whether there is any to scroll', async () => {
       const { terminal, screenBox } = await openSession()
       expect(terminal.options.scrollback).toBe(5000)
-      expect(screenBox.dataset.buffer).toBe('normal')
+      expect(screenBox.dataset.history).toBe('none')
 
-      act(() => terminal.switchBuffer('alternate'))
-      expect(screenBox.dataset.buffer).toBe('alternate')
+      act(() => terminal.wrote(100))
+      expect(screenBox.dataset.history).toBe('scrolls')
 
-      act(() => terminal.switchBuffer('normal'))
-      expect(screenBox.dataset.buffer).toBe('normal')
+      // vim or less: the alternate screen keeps no history.
+      act(() => terminal.switchBuffer(24))
+      expect(screenBox.dataset.history).toBe('none')
+      act(() => terminal.switchBuffer(100))
+      expect(screenBox.dataset.history).toBe('scrolls')
+
+      // clear drops the history; xterm leaves its scrollbar in the faded state it was in.
+      act(() => terminal.wrote(24))
+      expect(screenBox.dataset.history).toBe('none')
+    })
+
+    it('counts the rows the terminal has now, after a resize', async () => {
+      const { terminal, screenBox } = await openSession()
+      act(() => terminal.wrote(40))
+      expect(screenBox.dataset.history).toBe('scrolls')
+
+      act(() => terminal.resizeTo(120, 40))
+      expect(screenBox.dataset.history).toBe('none')
     })
 
     it('says how to paste and scroll under the terminal, only once it shows', async () => {
