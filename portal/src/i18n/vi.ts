@@ -213,6 +213,11 @@ export const vi: Messages = {
     idle: 'Phiên đã đóng sau 30 phút không hoạt động.',
     ended: 'Phiên đã kết thúc.',
     closedUnexpectedly: 'Phiên bị đóng bất ngờ. Hãy kết nối lại.',
+    expand: 'Phóng to',
+    collapse: 'Thu nhỏ',
+    fullScreen: 'Toàn màn hình',
+    exitFullScreen: 'Thoát toàn màn hình',
+    keysHint: 'Dán bằng Ctrl+Shift+V (Cmd+V trên Mac); Ctrl+V được gửi vào shell. Lăn chuột để xem lại output phía trên; trong vim hay less, lăn chuột để đi lên xuống.',
   },
   apiTokens: {
     title: 'Token API',

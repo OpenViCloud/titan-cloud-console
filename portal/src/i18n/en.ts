@@ -215,6 +215,11 @@ export const en = {
     idle: 'The session closed after 30 minutes without activity.',
     ended: 'The session ended.',
     closedUnexpectedly: 'The session closed unexpectedly. Connect again.',
+    expand: 'Expand',
+    collapse: 'Collapse',
+    fullScreen: 'Full screen',
+    exitFullScreen: 'Exit full screen',
+    keysHint: 'Paste with Ctrl+Shift+V (Cmd+V on a Mac); Ctrl+V goes to the shell. The mouse wheel scrolls back through the output, and moves up and down in vim or less.',
   },
   apiTokens: {
     title: 'API tokens',
