@@ -13,6 +13,21 @@ const xterm = vi.hoisted(() => {
   class FakeTerminal {
     cols = 80
     rows = 24
+    options: Record<string, unknown>
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = options
+    }
+    private bufferListeners: ((buffer: { type: 'normal' | 'alternate' }) => void)[] = []
+    buffer = {
+      onBufferChange: (listener: (buffer: { type: 'normal' | 'alternate' }) => void) => {
+        this.bufferListeners.push(listener)
+        return { dispose() {} }
+      },
+    }
+    // What vim or less does when it starts and when it quits.
+    switchBuffer(type: 'normal' | 'alternate') {
+      this.bufferListeners.forEach(listener => listener({ type }))
+    }
     written: (string | Uint8Array)[] = []
     parent: HTMLElement | null = null
     focused = false
@@ -52,18 +67,39 @@ const xterm = vi.hoisted(() => {
     }
   }
   const terminals: FakeTerminal[] = []
-  return { FakeTerminal, terminals }
+  const fit = { count: 0 }
+  return { FakeTerminal, terminals, fit }
 })
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class extends xterm.FakeTerminal {
-    constructor() {
-      super()
+    constructor(options: Record<string, unknown>) {
+      super(options)
       xterm.terminals.push(this)
     }
   },
 }))
-vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }))
+vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() { xterm.fit.count++ } } }))
+
+// jsdom has no ResizeObserver; this one lets the test say when an observed element changed size.
+class FakeResizeObserver {
+  static observers: FakeResizeObserver[] = []
+  readonly targets: Element[] = []
+  private readonly callback: () => void
+  constructor(callback: () => void) {
+    this.callback = callback
+    FakeResizeObserver.observers.push(this)
+  }
+  observe(target: Element) {
+    this.targets.push(target)
+  }
+  disconnect() {
+    this.targets.length = 0
+  }
+  static resized(target: Element) {
+    FakeResizeObserver.observers.filter(observer => observer.targets.includes(target)).forEach(observer => observer.callback())
+  }
+}
 
 class FakeWebSocket {
   static readonly CONNECTING = 0
@@ -144,9 +180,15 @@ describe('VmConsolePanel', () => {
     FakeWebSocket.sockets = []
     xterm.terminals.length = 0
     tickets = []
+    xterm.fit.count = 0
+    FakeResizeObserver.observers = []
     vi.stubGlobal('WebSocket', FakeWebSocket)
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('says whose shell it opens, with no password, and waits for Connect: a session counts toward the tenant\'s five', () => {
     renderWithProviders(<VmConsolePanel vm={runningVm} />)
@@ -346,5 +388,192 @@ describe('VmConsolePanel', () => {
     act(() => socket.serverClose(4422, 'VM_AGENT_NOT_READY'))
     expect(screen.getByText('VM còn đang khởi động, hoặc guest agent trong VM không chạy. Hãy thử lại sau một phút.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kết nối lại' })).toBeInTheDocument()
+  })
+  describe('the terminal fits the window', () => {
+    const HINT = 'Paste with Ctrl+Shift+V (Cmd+V on a Mac); Ctrl+V goes to the shell. The mouse wheel scrolls back through the output, and moves up and down in vim or less.'
+
+    async function openSession() {
+      acceptTickets()
+      renderWithProviders(<VmConsolePanel vm={runningVm} />)
+      const socket = await connect()
+      act(() => socket.open())
+      return { socket, terminal: xterm.terminals[0], screenBox: screen.getByLabelText('VM console terminal') }
+    }
+
+    // jsdom lays nothing out: the terminal box starts boxTop down the page and the panel goes on 40px below it.
+    let boxTop = 300
+    function layOut() {
+      boxTop = 300
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const box = document.querySelector('[aria-label="VM console terminal"]') as HTMLElement | null
+        const height = Number.parseFloat(box?.style.height ?? '') || 0
+        if (this === box) {
+          return DOMRect.fromRect({ x: 0, y: boxTop, width: 800, height })
+        }
+        if (this.tagName === 'SECTION') {
+          return DOMRect.fromRect({ x: 0, y: 200, width: 800, height: boxTop - 200 + height + 40 })
+        }
+        return DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
+      })
+    }
+
+    function setWindowHeight(height: number) {
+      vi.stubGlobal('innerHeight', height)
+      act(() => window.dispatchEvent(new Event('resize')))
+    }
+
+    it('reaches down to the bottom of the window, and keeps 480px on a short window', async () => {
+      layOut()
+      vi.stubGlobal('innerHeight', 1000)
+      const { screenBox } = await openSession()
+
+      await waitFor(() => expect(screenBox.style.height).toBe('660px'))
+
+      setWindowHeight(700)
+      expect(screenBox.style.height).toBe('480px')
+
+      setWindowHeight(1200)
+      expect(screenBox.style.height).toBe('860px')
+    })
+
+    it('measures again when the panel\'s header grows, as with a reason line', async () => {
+      layOut()
+      vi.stubGlobal('innerHeight', 1000)
+      const { screenBox } = await openSession()
+      await waitFor(() => expect(screenBox.style.height).toBe('660px'))
+
+      boxTop = 340
+      const header = screen.getByRole('heading', { name: 'Console' }).parentElement?.parentElement as Element
+      act(() => FakeResizeObserver.resized(header))
+
+      expect(screenBox.style.height).toBe('620px')
+    })
+
+    it('fits the terminal to its box each time the box changes size', async () => {
+      const { screenBox } = await openSession()
+      const before = xterm.fit.count
+
+      act(() => FakeResizeObserver.resized(screenBox))
+
+      expect(xterm.fit.count).toBe(before + 1)
+    })
+
+    it('Expand covers the window and leaves Esc to the shell; Collapse brings it back', async () => {
+      const { socket, terminal } = await openSession()
+      const panel = screen.getByRole('region', { name: 'Console' })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Expand' }))
+      expect(panel).toHaveClass('fixed', 'inset-0')
+
+      act(() => terminal.type('\x1b'))
+      expect(new TextDecoder().decode(socket.sent.at(-1) as Uint8Array)).toBe('\x1b')
+      expect(panel).toHaveClass('fixed')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+      expect(panel).not.toHaveClass('fixed')
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument()
+    })
+
+    describe('full screen', () => {
+      let fullscreenElement: Element | null = null
+
+      beforeEach(() => {
+        fullscreenElement = null
+        Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => true })
+        Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreenElement })
+        const enter = (element: HTMLElement) => {
+          fullscreenElement = element
+          document.dispatchEvent(new Event('fullscreenchange'))
+          return Promise.resolve()
+        }
+        HTMLElement.prototype.requestFullscreen = vi.fn(function (this: HTMLElement) {
+          return enter(this)
+        })
+        document.exitFullscreen = vi.fn(() => {
+          fullscreenElement = null
+          document.dispatchEvent(new Event('fullscreenchange'))
+          return Promise.resolve()
+        })
+      })
+      afterEach(() => {
+        Reflect.deleteProperty(document, 'fullscreenEnabled')
+        Reflect.deleteProperty(document, 'fullscreenElement')
+        Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
+        Reflect.deleteProperty(document, 'exitFullscreen')
+        Reflect.deleteProperty(navigator, 'keyboard')
+      })
+
+      it('takes the whole screen with the console, keeps Esc for the shell where the browser can, and follows the browser out', async () => {
+        const lock = vi.fn(() => Promise.resolve())
+        Object.defineProperty(navigator, 'keyboard', { configurable: true, value: { lock, unlock: vi.fn() } })
+        await openSession()
+        const panel = screen.getByRole('region', { name: 'Console' })
+
+        await userEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+
+        expect(fullscreenElement).toBe(panel)
+        await waitFor(() => expect(lock).toHaveBeenCalledWith(['Escape']))
+        expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
+
+        // The browser leaves full screen by itself (a held Esc, another tab): the panel goes back to its place.
+        fullscreenElement = null
+        act(() => document.dispatchEvent(new Event('fullscreenchange')))
+        expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
+        expect(panel).not.toHaveClass('fixed')
+      })
+
+      it('Exit full screen leaves it; a browser without keyboard lock still enters', async () => {
+        await openSession()
+
+        await userEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+        expect(fullscreenElement).not.toBeNull()
+
+        await userEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+        expect(document.exitFullscreen).toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
+      })
+    })
+
+    it('offers no full screen when the browser does not allow it', async () => {
+      await openSession()
+      expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument()
+    })
+
+    it('keeps 5000 lines of history, and tells the page when vim or less takes the screen', async () => {
+      const { terminal, screenBox } = await openSession()
+      expect(terminal.options.scrollback).toBe(5000)
+      expect(screenBox.dataset.buffer).toBe('normal')
+
+      act(() => terminal.switchBuffer('alternate'))
+      expect(screenBox.dataset.buffer).toBe('alternate')
+
+      act(() => terminal.switchBuffer('normal'))
+      expect(screenBox.dataset.buffer).toBe('normal')
+    })
+
+    it('says how to paste and scroll under the terminal, only once it shows', async () => {
+      acceptTickets()
+      renderWithProviders(<VmConsolePanel vm={runningVm} />)
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Expand' })).not.toBeInTheDocument()
+
+      const socket = await connect()
+      act(() => socket.open())
+      expect(screen.getByText(HINT)).toBeInTheDocument()
+    })
+
+    it('says it in Vietnamese', async () => {
+      acceptTickets()
+      renderWithProviders(<VmConsolePanel vm={runningVm} />, { lang: 'vi' })
+      await userEvent.click(screen.getByRole('button', { name: 'Kết nối' }))
+      await waitFor(() => expect(FakeWebSocket.sockets).toHaveLength(1))
+      act(() => FakeWebSocket.sockets[0].open())
+
+      expect(screen.getByText('Dán bằng Ctrl+Shift+V (Cmd+V trên Mac); Ctrl+V được gửi vào shell. Lăn chuột để xem lại output phía trên; trong vim hay less, lăn chuột để đi lên xuống.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Phóng to' })).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Phóng to' }))
+      expect(screen.getByRole('button', { name: 'Thu nhỏ' })).toBeInTheDocument()
+    })
   })
 })

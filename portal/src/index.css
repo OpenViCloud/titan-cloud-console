@@ -67,6 +67,10 @@
 
   /* The console terminal draws on xterm's own black in either theme; its frame matches it. */
   --color-terminal: #000000;
+  /* xterm's scrollbar slider on that black, which xterm reads from these at the terminal's start. */
+  --color-terminal-slider: rgba(255, 255, 255, 0.35);
+  --color-terminal-slider-hover: rgba(255, 255, 255, 0.5);
+  --color-terminal-slider-active: rgba(255, 255, 255, 0.6);
 
   --radius: 0.5rem;
 }
@@ -214,4 +218,15 @@
   ::-webkit-scrollbar-thumb:hover {
     background: var(--color-faint);
   }
+}
+
+/*
+ * titan-ops features/vm/design.md#console-tab — xterm's scrollbar fades out whenever the pointer leaves the terminal
+ * ("invisible fade"; plain "invisible" when there is nothing to scroll). Kept in sight while there is history, except
+ * on the alternate screen (vim, less), where the slider fills the whole bar with nothing to scroll. Outside any layer,
+ * as xterm.css is.
+ */
+.console-screen:not([data-buffer='alternate']) .xterm .xterm-scrollable-element > .scrollbar.vertical.invisible.fade {
+  opacity: 1;
+  pointer-events: auto;
 }
