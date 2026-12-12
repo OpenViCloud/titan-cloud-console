@@ -70,7 +70,7 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
 
   useEffect(() => {
     unmountedRef.current = false
-    // The browser also leaves full screen by itself (a held Esc, another tab): the panel goes back to the page then.
+    // The browser also leaves full screen by itself (Esc where no lock holds it): the panel goes back to the page then.
     const followFullScreen = () => {
       const inFullScreen = document.fullscreenElement != null && document.fullscreenElement === panelRef.current
       setDisplay(current => {

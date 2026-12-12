@@ -515,7 +515,7 @@ describe('VmConsolePanel', () => {
         await waitFor(() => expect(lock).toHaveBeenCalledWith(['Escape']))
         expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
 
-        // The browser leaves full screen by itself (a held Esc, another tab): the panel goes back to its place.
+        // The browser leaves full screen by itself (Esc where no lock holds it): the panel goes back to its place.
         fullscreenElement = null
         act(() => document.dispatchEvent(new Event('fullscreenchange')))
         expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
