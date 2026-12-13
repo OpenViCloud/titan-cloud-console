@@ -15,6 +15,7 @@ vi.mock('react-oidc-context', () => ({
   useAuth: vi.fn(() => ({ removeUser: vi.fn(), signinRedirect: vi.fn(), signoutRedirect: vi.fn(), isAuthenticated: true, isLoading: false })),
 }))
 import { useAuth } from 'react-oidc-context'
+import { BRAND_MARK_SRC } from '@/lib/brandIcon'
 
 const defaultTenant = { tenantId: 't1', tenantName: 'alice', status: 'Active' }
 
@@ -61,7 +62,7 @@ describe('MainLayout', () => {
   // titan-ops features/public-site/design.md#brand-icon
   it('shows the OpenViCloud icon beside the brand in the top bar and in the phone menu', () => {
     const { container } = renderLayout()
-    const icons = container.querySelectorAll('img[src="/brand-mark.png"]')
+    const icons = container.querySelectorAll(`img[src="${BRAND_MARK_SRC}"]`)
     expect(icons.length).toBe(2)
     for (const icon of icons) {
       expect(icon.getAttribute('alt')).toBe('')
