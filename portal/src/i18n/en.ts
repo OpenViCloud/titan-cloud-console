@@ -418,6 +418,7 @@ export const en = {
     deployingVersion: 'Deploying version',
     none: 'None',
     versionNumber: (n: number) => `Version ${n}`,
+    testUrlHint: 'For testing. Other functions share this domain, so do not use cookies on it to sign users in.',
     noUrlYet: 'No URL yet',
   },
   functionVersions: {

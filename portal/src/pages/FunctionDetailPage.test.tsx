@@ -54,6 +54,28 @@ describe('FunctionDetailPage', () => {
     expect(within(details).getByText('None')).toBeInTheDocument()
   })
 
+  it('says under the URL that it is for testing and why cookies should not sign users in on it', async () => {
+    serve()
+    renderPage()
+    await screen.findByRole('link', { name: 'http://fnabc.fn.localhost' })
+    expect(screen.getByText('For testing. Other functions share this domain, so do not use cookies on it to sign users in.')).toBeInTheDocument()
+  })
+
+  it('says the URL is for testing in Vietnamese', async () => {
+    serve()
+    renderPage('vi')
+    await screen.findByRole('link', { name: 'http://fnabc.fn.localhost' })
+    expect(screen.getByText('Dùng để thử. Function khác dùng chung domain này, nên đừng dùng cookie để đăng nhập trên nó.')).toBeInTheDocument()
+  })
+
+  it('says nothing about testing while the function has no URL', async () => {
+    serve({ ...hello, url: null })
+    renderPage()
+    await screen.findByRole('region', { name: 'Details' })
+    expect(screen.getByText('No URL yet')).toBeInTheDocument()
+    expect(screen.queryByText(/For testing/)).not.toBeInTheDocument()
+  })
+
   it('shows why the last deploy failed while nothing waits', async () => {
     serve({ ...hello, status: 'Inactive', runningVersionId: null, requestFailureReason: 'The function did not become ready.' })
     renderPage()

@@ -416,6 +416,7 @@ export const vi: Messages = {
     deployingVersion: 'Phiên bản đang deploy',
     none: 'Không có',
     versionNumber: (n: number) => `Phiên bản ${n}`,
+    testUrlHint: 'Dùng để thử. Function khác dùng chung domain này, nên đừng dùng cookie để đăng nhập trên nó.',
     noUrlYet: 'Chưa có URL',
   },
   functionVersions: {

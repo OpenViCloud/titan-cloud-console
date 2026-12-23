@@ -263,7 +263,10 @@ export function FunctionDetailPage() {
               <Badge variant={functionStateVariant[fn.status] ?? 'default'}>{fn.status}</Badge>
             </div>
             {fn.url !== null && (
-              <a href={fn.url} target="_blank" rel="noreferrer" className="mt-1 block break-all font-mono text-[13px] text-primary-ink hover:underline">{fn.url}</a>
+              <>
+                <a href={fn.url} target="_blank" rel="noreferrer" className="mt-1 block break-all font-mono text-[13px] text-primary-ink hover:underline">{fn.url}</a>
+                <p className="mt-1 text-[12.5px] text-muted-foreground">{t.functionDetail.testUrlHint}</p>
+              </>
             )}
             {note !== null && <p className="mt-1 text-[13px] text-bad">{note}</p>}
           </div>
