@@ -15,6 +15,7 @@ import {
 import { isUsableNetwork } from '@/lib/networkState'
 import { MAX_LISTENERS, isBackendCandidate, specProblem } from '@/lib/loadBalancerState'
 import { useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import type { Messages } from '@/i18n/en'
 
 interface Props {
@@ -48,7 +49,7 @@ function errorSentence(err: unknown, t: Messages, editing: boolean): string {
   if (res?.status === 422 && code === 'LOAD_BALANCER_INVALID_STATE') return editing ? f.invalidState : f.noFreeVip
   if (res?.status === 403 && code === 'TENANT_SUSPENDED') return f.suspended
   if (res?.status === 403 && code === 'TENANT_PENDING_APPROVAL') return f.pendingApproval
-  return f.genericError
+  return refusedInputText(err, t) ?? f.genericError
 }
 
 export function LoadBalancerFormModal({ open, onOpenChange, loadBalancer, onDone }: Props) {

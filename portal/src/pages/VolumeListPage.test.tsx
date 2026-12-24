@@ -10,6 +10,9 @@ import { VolumeListPage } from './VolumeListPage'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() }, Toaster: () => null }))
 import { toast } from 'sonner'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 // A volume Incus holds that no instance uses, nothing waiting (lib/volumeState.ts).
 const vol = (overrides = {}) => ({
   id: 'vol-1', name: 'data-vol-1', status: 'Available',
@@ -543,6 +546,39 @@ describe('VolumeListPage', () => {
     await userEvent.type(screen.getByPlaceholderText(/snapshot name/i), 'snap-over-quota')
     await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(screen.getByText(/snapshot quota exceeded/i)).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain, for a new snapshot', async () => {
+    server.use(
+      http.get('*/v1/tenant/volumes', () => HttpResponse.json([vol()])),
+      http.get('*/v1/tenant/volumes/vol-1/snapshots', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/volumes/vol-1/snapshots', () =>
+        HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })),
+    )
+    renderWithProviders(<MemoryRouter><VolumeListPage /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByText('data-vol-1')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /snapshots/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /new snapshot/i })).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /new snapshot/i }))
+    await waitFor(() => expect(screen.getByPlaceholderText(/snapshot name/i)).toBeInTheDocument())
+    await userEvent.type(screen.getByPlaceholderText(/snapshot name/i), 'snap-over-quota')
+    await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(screen.getByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain, for a volume restored from a snapshot', async () => {
+    server.use(
+      http.get('*/v1/tenant/volumes', () => HttpResponse.json([vol()])),
+      http.get('*/v1/tenant/volumes/vol-1/snapshots', () => HttpResponse.json([snap({})])),
+      http.post('*/v1/tenant/volumes/vol-1/snapshots/snap-1/restore', () => HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })),
+    )
+    renderWithProviders(<MemoryRouter><VolumeListPage /></MemoryRouter>)
+    await userEvent.click(await screen.findByRole('button', { name: /snapshots/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^restore$/i }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox'), 'drop box')
+    await userEvent.click(within(dialog).getByRole('button', { name: /restore/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`The request was refused: ${REFUSED}`))
   })
 
   it('shows the list in Vietnamese, with the date in Vietnamese format', async () => {

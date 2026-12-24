@@ -8,6 +8,9 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { toast } from 'sonner'
 import { FunctionSecretsPage } from './FunctionSecretsPage'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() }, Toaster: () => null }))
 
 const dbPassword = {
@@ -146,6 +149,18 @@ describe('FunctionSecretsPage', () => {
     renderPage('vi')
     expect(await screen.findByRole('heading', { name: 'Function secret' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Được dùng bởi' })).toBeInTheDocument()
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    serve()
+    server.use(http.post('*/v1/tenant/function-secrets', () => HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Create secret' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'UPDATE')
+    await userEvent.type(within(dialog).getByLabelText('Value'), 'v')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create secret' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(`The request was refused: ${REFUSED}`)
   })
 
   it('keeps the value for a retry when the network failed, and clears it once the server answered', async () => {

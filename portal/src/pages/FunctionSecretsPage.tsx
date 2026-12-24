@@ -14,6 +14,7 @@ import {
   useAddFunctionSecretVersion, useCreateFunctionSecret, useDeleteFunctionSecret, useFunctionSecrets, type FunctionSecret,
 } from '@/hooks/useFunctionSecrets'
 import { useFormat, useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import type { Messages } from '@/i18n/en'
 
 // titan-ops features/ovc-function/design.md#function-secrets: the names of FunctionSecret.cs, a value of 1 to 4096 UTF-8 bytes.
@@ -30,7 +31,7 @@ function serverText(err: unknown, t: Messages): string {
     case 'TENANT_SUSPENDED': return t.functionErrors.tenantSuspended
     // The server's message names the functions that still read it.
     case 'FUNCTION_SECRET_IN_USE': return res?.data?.title ? `${t.functionSecrets.inUse}: ${res.data.title}` : t.functionSecrets.inUse
-    default: return t.functionErrors.generic
+    default: return refusedInputText(err, t) ?? t.functionErrors.generic
   }
 }
 

@@ -10,6 +10,9 @@ import { NetworkListPage } from './NetworkListPage'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() }, Toaster: () => null }))
 import { toast } from 'sonner'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 // A network's or a rule's one status (lib/networkState.ts): the Incus word at rest, or the move a request waits on.
 const st = (status: string, extra = {}) => ({
   status, requestFailureReason: null as string | null, requestFailedAt: null as string | null,
@@ -209,6 +212,21 @@ describe('NetworkListPage', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'taken-net')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/already exists/i)))
+  })
+
+  it('shows what a refused name may not contain in a rename', async () => {
+    server.use(
+      http.get('*/v1/tenant/networks', () => HttpResponse.json([net()])),
+      http.patch('*/v1/tenant/networks/net-1', () =>
+        HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })),
+    )
+    renderWithProviders(<MemoryRouter><NetworkListPage /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByText('prod-net')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /rename/i }))
+    await userEvent.clear(screen.getByLabelText('Name'))
+    await userEvent.type(screen.getByLabelText('Name'), 'taken-net')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`The request was refused: ${REFUSED}`))
   })
 
   it('rename button disabled once the network is Deleting', async () => {

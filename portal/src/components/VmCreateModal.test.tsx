@@ -7,6 +7,9 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { VmCreateModal } from './VmCreateModal'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 const activeNetwork = { id: 'n1', name: 'default', status: 'Created', requestFailureReason: null, cidr: null, gateway: null, clusterId: 'z1', createdAt: '2026-01-01T00:00:00Z' }
 const cluster = { id: 'z1', name: 'Cluster 1' }
 const template = { id: 't1', name: 'Ubuntu 22.04', description: 'Ubuntu 22.04 LTS', os: 'ubuntu/22.04' }
@@ -748,6 +751,24 @@ describe('VmCreateModal', () => {
     await chooseTheRest()
     await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
     await waitFor(() => expect(screen.getByText('VM quota exceeded')).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    server.use(
+      http.get('*/v1/tenant/networks', () => HttpResponse.json([activeNetwork])),
+      http.get('*/v1/clusters', () => HttpResponse.json([cluster])),
+      http.get('*/v1/templates', () => HttpResponse.json([template])),
+      http.post('*/v1/tenant/vms', () =>
+        HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })
+      ),
+    )
+    renderWithProviders(<MemoryRouter><VmCreateModal open onOpenChange={vi.fn()} /></MemoryRouter>)
+    await waitFor(() => expect(screen.queryByText(/no active networks/i)).not.toBeInTheDocument())
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. web/i), 'my-vm')
+    await chooseTheRest()
+    await chooseTheRest()
+    await userEvent.click(screen.getByRole('button', { name: /create vm/i }))
+    await waitFor(() => expect(screen.getByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument())
   })
 
   // S3 — suspended tenant gets a clear message in the VM modal too (parity with the network

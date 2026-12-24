@@ -9,6 +9,7 @@ import { useCreateNetwork } from '@/hooks/useNetworks'
 import { useClusters } from '@/hooks/useClusters'
 import type { AxiosError } from 'axios'
 import { useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 
 interface Props {
   open: boolean
@@ -103,7 +104,7 @@ export function NetworkCreateModal({ open, onOpenChange, onCreated }: Props) {
       } else if (res?.status === 403 && code === 'TENANT_PENDING_APPROVAL') {
         setApiError(t.networkCreate.pendingApproval)
       } else {
-        setApiError(t.networkCreate.genericError)
+        setApiError(refusedInputText(err, t) ?? t.networkCreate.genericError)
       }
     }
   }

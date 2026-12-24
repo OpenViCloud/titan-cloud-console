@@ -9,6 +9,7 @@ export const en = {
     close: 'Close',
     confirm: 'Confirm',
     loading: 'Loading…',
+    refused: 'The request was refused',
   },
   routeErrors: {
     notFoundTitle: 'Page not found',
