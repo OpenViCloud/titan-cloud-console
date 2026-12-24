@@ -17,6 +17,7 @@ import { useSshKeys } from '@/hooks/useSshKeys'
 import type { AxiosError } from 'axios'
 import { isUsableNetwork } from '@/lib/networkState'
 import { useFormat, useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import { parseStopTimeout, STOP_TIMEOUT_DEFAULT } from '@/lib/vmStopTimeout'
 import { USER_DATA_MAX_BYTES, userDataByteLength } from '@/lib/vmUserData'
 import { VmTemplatePicker } from '@/components/vm/VmTemplatePicker'
@@ -213,7 +214,7 @@ export function VmCreateModal({ open, onOpenChange, onCreated }: Props) {
         setApiError(t.vmCreate.sshKeyNotFound)
         queryClient.invalidateQueries({ queryKey: ['ssh-keys'] })
       }
-      else setApiError(t.vmCreate.genericError)
+      else setApiError(refusedInputText(err, t) ?? t.vmCreate.genericError)
     }
   }
 

@@ -14,6 +14,7 @@ import {
   API_TOKEN_LIFETIMES, useApiTokens, useCreateApiToken, useDeleteApiToken, type ApiToken,
 } from '@/hooks/useApiTokens'
 import { useFormat, useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import type { Messages } from '@/i18n/en'
 
 const MAX_NAME_LENGTH = 64
@@ -33,7 +34,7 @@ function createErrorText(err: unknown, t: Messages): string {
   if (code === 'API_TOKEN_QUOTA_EXCEEDED') {
     return t.apiTokens.quotaExceeded
   }
-  return t.apiTokens.genericError
+  return refusedInputText(err, t) ?? t.apiTokens.genericError
 }
 
 function lifetimeLabel(value: string, t: Messages): string {

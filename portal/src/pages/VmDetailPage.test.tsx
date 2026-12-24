@@ -18,6 +18,9 @@ vi.mock('@xterm/xterm', () => {
 
 import { toast } from 'sonner'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 const st = (status: string) =>
   ({
     status,
@@ -423,6 +426,23 @@ describe('VmDetailPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(posted).toBe(true))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Snapshot created'))
+  })
+
+  it('shows what a refused name may not contain, for a new snapshot', async () => {
+    server.use(
+      http.get('*/v1/tenant/vms', () => HttpResponse.json([vm()])),
+      http.get('*/v1/tenant/vms/vm-1/snapshots', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/vms/vm-1/snapshots', () => HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })),
+    )
+    renderAt('/vms/vm-1')
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'web-01' })).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('tab', { name: /snapshots/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /new snapshot/i })).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: /new snapshot/i }))
+    await waitFor(() => expect(screen.getByPlaceholderText(/snapshot name/i)).toBeInTheDocument())
+    await userEvent.type(screen.getByPlaceholderText(/snapshot name/i), 'my-snap')
+    await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    expect(await screen.findByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument()
   })
 
   // US-VMSNAP — delete snapshot

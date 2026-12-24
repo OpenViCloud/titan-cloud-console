@@ -81,6 +81,21 @@ describe('SshKeysPage', () => {
     expect(await within(dialog).findByText(text)).toBeInTheDocument()
   })
 
+  // titan-ops architecture/http-contract.md#input-gate: a refused name is not an unaccepted key.
+  it('names what a refused name may not contain, not the public key', async () => {
+    const title = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+    server.use(http.post('*/v1/tenant/ssh-keys', () => HttpResponse.json({ status: 400, title, code: 'VALIDATION_ERROR' }, { status: 400 })))
+    renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Add SSH key' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'update server')
+    await userEvent.type(within(dialog).getByLabelText('Public key'), ed25519)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add SSH key' }))
+
+    expect(await within(dialog).findByText(`The request was refused: ${title}`)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Not an accepted public key/)).not.toBeInTheDocument()
+  })
+
   it('warns before a delete that VMs keep the key, then deletes it', async () => {
     let deleted = ''
     server.use(

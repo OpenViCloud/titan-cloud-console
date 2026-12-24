@@ -40,6 +40,7 @@ import {
 } from '@/lib/volumeSnapshotState'
 import { canAttachVolume, vmLabel } from '@/lib/vmState'
 import { useT, useFormat } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import type { Messages } from '@/i18n/en'
 
 // Keys are what volumeLabel() and volumeSnapshotLabel() return: the move a waiting request makes, else why Incus has
@@ -113,7 +114,7 @@ function SnapshotCreateForm({
       if (code === 'VOLUME_SNAPSHOT_QUOTA_EXCEEDED') {
         setError(t.volumeSnapshots.quotaExceeded)
       } else {
-        setError(t.volumeSnapshots.createFailed)
+        setError(refusedInputText(e, t) ?? t.volumeSnapshots.createFailed)
       }
     }
   }
@@ -162,8 +163,8 @@ function RestoreSnapshotDialog({
       toast.success(t.volumeSnapshots.restoreStarted(result.newVolumeId))
       setName('')
       onOpenChange(false)
-    } catch {
-      toast.error(t.volumeSnapshots.restoreFailed)
+    } catch (e) {
+      toast.error(refusedInputText(e, t) ?? t.volumeSnapshots.restoreFailed)
     }
   }
 

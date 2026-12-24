@@ -25,6 +25,7 @@ import type { BadgeProps } from '@/components/ui/badge'
 import { incusLabel, canDeleteIncusResource, canRenameNetwork, refusedRequestReason } from '@/lib/networkState'
 import { holdsItsNetwork } from '@/lib/vmState'
 import { useT, useFormat } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 
 // Keys are what incusLabel() returns: the network's one status, NotFound spelled Not found.
 const statusVariant: Record<string, BadgeProps['variant']> = {
@@ -317,7 +318,7 @@ function RenameNetworkDialog({ network, onOpenChange }: {
       if (res?.data?.code === 'NETWORK_NAME_TAKEN') {
         toast.error(t.networks.nameTaken(trimmed))
       } else {
-        toast.error(t.networks.renameFailed)
+        toast.error(refusedInputText(err, t) ?? t.networks.renameFailed)
       }
     }
   }

@@ -7,6 +7,9 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { LoadBalancerFormModal } from './LoadBalancerFormModal'
 import type { LoadBalancer } from '@/hooks/useLoadBalancers'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 // A network the way GET /v1/tenant/networks sends it; usable = Incus reports it Created, nothing waits.
 const net = (id: string, name: string, extra = {}) => ({
   id, name, status: 'Created',
@@ -240,5 +243,16 @@ describe('LoadBalancerFormModal — edit', () => {
     await userEvent.click(screen.getByLabelText('web-b'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getByText('The load balancer is busy with another change — try again in a moment')).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    serve([net('net-6', 'six')], [vm('vm-a', 'web-a', 'net-6'), vm('vm-b', 'web-b', 'net-6')])
+    server.use(http.put('*/v1/tenant/load-balancers/lb-1', () =>
+      HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })))
+    renderWithProviders(<LoadBalancerFormModal open onOpenChange={vi.fn()} loadBalancer={lb()} />)
+    await waitFor(() => expect(screen.getByLabelText('web-b')).toBeInTheDocument())
+    await userEvent.click(screen.getByLabelText('web-b'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument())
   })
 })

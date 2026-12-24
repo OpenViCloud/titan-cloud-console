@@ -7,6 +7,9 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { ApiTokensPage } from './ApiTokensPage'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 const terraform = {
   id: 't1',
   name: 'terraform',
@@ -101,6 +104,15 @@ describe('ApiTokensPage', () => {
     expect(sent).toHaveLength(2)
     expect(sent[1].key).toBe(sent[0].key)
     expect(sent[1].token).toBe(sent[0].token)
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    server.use(http.post('*/v1/tenant/api-tokens', () => HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })))
+    renderPage()
+    const dialog = await openCreate()
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'drop box')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create token' }))
+    expect(await within(dialog).findByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument()
   })
 
   it('copies the token', async () => {

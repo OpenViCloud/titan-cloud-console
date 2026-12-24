@@ -12,6 +12,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { useAddSshKey, useDeleteSshKey, useSshKeys, type SshKey } from '@/hooks/useSshKeys'
 import { useFormat, useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 import type { Messages } from '@/i18n/en'
 
 const MAX_NAME_LENGTH = 64
@@ -31,6 +32,10 @@ function addErrorText(err: unknown, t: Messages): string {
   }
   if (code === 'SSH_KEY_QUOTA_EXCEEDED') {
     return t.sshKeys.quotaExceeded
+  }
+  const refused = refusedInputText(err, t)
+  if (refused !== null) {
+    return refused
   }
   if (res.status === 400) {
     return t.sshKeys.invalidKey

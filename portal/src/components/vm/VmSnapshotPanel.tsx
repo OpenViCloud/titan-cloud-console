@@ -16,6 +16,7 @@ import {
   type VmSnapshot,
 } from '@/hooks/useVmSnapshots'
 import { useFormat, useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 
 // Keys are what vmSnapshotLabel() returns: the move a waiting request makes, else Available, Not found or Failed
 // (lib/vmSnapshotState.ts).
@@ -47,7 +48,7 @@ function VmSnapshotCreateForm({ vmId, onDone }: { vmId: string; onDone: () => vo
       if (code === 'VM_SNAPSHOT_QUOTA_EXCEEDED') {
         setError(t.vmSnapshots.quotaExceeded)
       } else {
-        setError(t.vmSnapshots.createFailed)
+        setError(refusedInputText(e, t) ?? t.vmSnapshots.createFailed)
       }
     }
   }

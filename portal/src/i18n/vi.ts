@@ -9,6 +9,7 @@ export const vi: Messages = {
     close: 'Đóng',
     confirm: 'Xác nhận',
     loading: 'Đang tải…',
+    refused: 'Yêu cầu bị từ chối',
   },
   routeErrors: {
     notFoundTitle: 'Không tìm thấy trang',

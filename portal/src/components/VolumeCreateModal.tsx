@@ -8,6 +8,7 @@ import { useCreateVolume } from '@/hooks/useVolumes'
 import { useVolumeOfferings } from '@/hooks/useVolumeOfferings'
 import { useClusters } from '@/hooks/useClusters'
 import { useT } from '@/i18n/LanguageContext'
+import { refusedInputText } from '@/lib/refusedInput'
 
 interface Props {
   open: boolean
@@ -53,7 +54,7 @@ export function VolumeCreateModal({ open, onOpenChange, onCreated }: Props) {
       if (code === 'VOLUME_QUOTA_EXCEEDED') {
         setError(t.volumeCreate.quotaExceeded)
       } else {
-        setError(t.volumeCreate.createFailed)
+        setError(refusedInputText(e, t) ?? t.volumeCreate.createFailed)
       }
     }
   }

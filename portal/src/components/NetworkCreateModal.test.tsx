@@ -6,6 +6,9 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { NetworkCreateModal } from './NetworkCreateModal'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 const cluster = { id: 'z1', name: 'Cluster 1',  }
 
 describe('NetworkCreateModal', () => {
@@ -76,6 +79,22 @@ describe('NetworkCreateModal', () => {
     await userEvent.type(screen.getByPlaceholderText(/10\.0\.0\.0/i), '10.0.0.0/24')
     await userEvent.click(screen.getByRole('button', { name: /create network/i }))
     await waitFor(() => expect(screen.getByText(/overlaps with an existing network/i)).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    server.use(
+      http.get('*/v1/clusters', () => HttpResponse.json([cluster])),
+      http.post('*/v1/tenant/networks', () =>
+        HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 })
+      ),
+    )
+    renderWithProviders(<NetworkCreateModal open onOpenChange={vi.fn()} />)
+    await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0))
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. production/i), 'net-1')
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[0], 'z1')
+    await userEvent.type(screen.getByPlaceholderText(/10\.0\.0\.0/i), '10.0.0.0/24')
+    await userEvent.click(screen.getByRole('button', { name: /create network/i }))
+    await waitFor(() => expect(screen.getByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument())
   })
 
   it('shows a clear suspended message on 403 TENANT_SUSPENDED — S4', async () => {

@@ -6,6 +6,9 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { VolumeCreateModal } from './VolumeCreateModal'
 
+// titan-ops architecture/http-contract.md#input-gate
+const REFUSED = "'name' must not contain an SQL keyword, such as select or drop, as a word of its own."
+
 const cluster = { id: 'z1', name: 'Cluster 1' }
 // The form shows a tier's name only: the customer always types the size.
 const offering = { id: 'vo-standard', name: 'Standard' }
@@ -88,6 +91,24 @@ describe('VolumeCreateModal', () => {
     await userEvent.click(screen.getByRole('button', { name: /create volume/i }))
 
     await waitFor(() => expect(screen.getByText('Volume quota exceeded (max 10).')).toBeInTheDocument())
+  })
+
+  it('shows what a refused name may not contain', async () => {
+    mockCatalog()
+    server.use(
+      http.post('*/v1/tenant/volumes', () =>
+        HttpResponse.json({ status: 400, title: REFUSED, code: 'VALIDATION_ERROR' }, { status: 400 }),
+      ),
+    )
+    renderWithProviders(<VolumeCreateModal open onOpenChange={vi.fn()} onCreated={vi.fn()} />)
+    await waitFor(() => expect(screen.getByRole('option', { name: /Standard/i })).toBeInTheDocument())
+
+    await userEvent.type(screen.getByPlaceholderText(/data-vol/i), 'my-vol')
+    await selectClusterAndOffering(offering.id)
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. 50/i), '50')
+    await userEvent.click(screen.getByRole('button', { name: /create volume/i }))
+
+    await waitFor(() => expect(screen.getByText(`The request was refused: ${REFUSED}`)).toBeInTheDocument())
   })
 
   it('shows the form in Vietnamese', async () => {
