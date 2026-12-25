@@ -19,9 +19,9 @@ const xterm = vi.hoisted(() => {
     }
     private bufferListeners: (() => void)[] = []
     private writeListeners: (() => void)[] = []
-    // Lines of the active buffer: as many as the rows until output scrolls off the top.
+    // The active buffer and its lines: as many as the rows until output scrolls off the top.
     buffer = {
-      active: { length: 24 },
+      active: { type: 'normal' as 'normal' | 'alternate', length: 24 },
       onBufferChange: (listener: () => void) => {
         this.bufferListeners.push(listener)
         return { dispose() {} }
@@ -36,8 +36,10 @@ const xterm = vi.hoisted(() => {
       this.buffer.active.length = length
       this.writeListeners.forEach(listener => listener())
     }
-    // vim or less starts (an alternate buffer, as long as the rows) or quits (back to the normal buffer's lines).
-    switchBuffer(length: number) {
+    // vim or less starts (the alternate buffer, as long as the rows, longer after a resize back) or quits (back to
+    // the normal buffer's lines).
+    switchBuffer(type: 'normal' | 'alternate', length: number) {
+      this.buffer.active.type = type
       this.buffer.active.length = length
       this.bufferListeners.forEach(listener => listener())
     }
@@ -562,9 +564,9 @@ describe('VmConsolePanel', () => {
       expect(screenBox.dataset.history).toBe('scrolls')
 
       // vim or less: the alternate screen keeps no history.
-      act(() => terminal.switchBuffer(24))
+      act(() => terminal.switchBuffer('alternate', 24))
       expect(screenBox.dataset.history).toBe('none')
-      act(() => terminal.switchBuffer(100))
+      act(() => terminal.switchBuffer('normal', 100))
       expect(screenBox.dataset.history).toBe('scrolls')
 
       // clear drops the history; xterm leaves its scrollbar in the faded state it was in.
@@ -578,6 +580,20 @@ describe('VmConsolePanel', () => {
       expect(screenBox.dataset.history).toBe('scrolls')
 
       act(() => terminal.resizeTo(120, 40))
+      expect(screenBox.dataset.history).toBe('none')
+    })
+
+    it('shows no history on the alternate screen, even when it holds a line more than the rows', async () => {
+      const { terminal, screenBox } = await openSession()
+      act(() => terminal.wrote(200))
+      act(() => terminal.resizeTo(149, 43))
+      act(() => terminal.resizeTo(149, 24))
+      expect(screenBox.dataset.history).toBe('scrolls')
+
+      // xterm 6 can leave the alternate buffer longer than the rows after a resize up and back (here one line).
+      act(() => terminal.switchBuffer('alternate', 25))
+      expect(screenBox.dataset.history).toBe('none')
+      act(() => terminal.wrote(25))
       expect(screenBox.dataset.history).toBe('none')
     })
 
