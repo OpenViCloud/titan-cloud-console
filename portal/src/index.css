@@ -221,7 +221,7 @@
 }
 
 /*
- * titan-ops features/vm/design.md#console-tab — xterm hides its scrollbar when the pointer leaves the terminal or a
+ * titan-ops features/vm/design.md#console-screen — xterm hides its scrollbar when the pointer leaves the terminal or a
  * moment after a scroll ("invisible fade"; plain "invisible" before it is first needed): kept in sight while there is
  * history to scroll. With none (the alternate screen of vim or less, or after clear), xterm may still hold the faded
  * bar with a slider as tall as the bar, so it never shows. Outside any layer, as xterm.css is, so these win over

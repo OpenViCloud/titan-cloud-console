@@ -14,7 +14,8 @@ import {
 import { runsAGuest, waitsOnStopDeleteOrSnapshot, type VmStateFields } from '@/lib/vmState'
 
 // titan-ops features/vm/design.md#console-tab — a shell in the VM, in the browser. It never connects by itself:
-// every session counts toward the tenant's five SSH and console sessions.
+// every session counts toward the tenant's five SSH and console sessions. Its box, buttons and scrollbar:
+// titan-ops features/vm/design.md#console-screen.
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'closed'
 
@@ -117,9 +118,13 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
     created.open(screenRef.current)
     const encoder = new TextEncoder()
     created.onData(data => sendWhenOpen(socketRef.current, encoder.encode(data)))
-    // History to scroll: the active buffer holds more lines than the rows. Never on the alternate screen (vim, less),
-    // nor after clear; the scrollbar shows only then (index.css).
-    const followHistory = () => setHistory(created.buffer.active.length > created.rows ? 'scrolls' : 'none')
+    // History to scroll: the normal buffer is in use and holds more lines than the rows. Never on the alternate screen
+    // (vim, less), which xterm can leave a line longer than the rows after a resize, nor after clear; the scrollbar
+    // shows only then (index.css).
+    const followHistory = () => {
+      const active = created.buffer.active
+      setHistory(active.type === 'normal' && active.length > created.rows ? 'scrolls' : 'none')
+    }
     created.onResize(({ cols, rows }) => {
       sendWhenOpen(socketRef.current, resizeFrame(cols, rows))
       followHistory()
