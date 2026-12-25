@@ -4,7 +4,7 @@ import { useIdempotencyKey } from '@/lib/idempotency'
 import { useTenant } from '@/contexts/TenantContext'
 import { pollWhileFunctionHostnamesWait } from '@/lib/functionHostnameState'
 
-// A customer's own hostname on a function (titan-ops docs/features/ovc-function/design.md#function-custom-domain).
+// A customer's own hostname on a function (titan-ops features/ovc-function/design.md#function-custom-domain).
 export interface FunctionHostname {
   id: string
   // Lower-case, no trailing dot: the server stores it so.

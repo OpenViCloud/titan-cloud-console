@@ -47,7 +47,7 @@ export function functionErrorText(err: unknown, t: Messages, step: 'upload' | 'd
   }
 }
 
-// A refused hostname add (titan-ops docs/features/ovc-function/design.md#function-custom-domain). INVALID_STATUS here is a
+// A refused hostname add (titan-ops features/ovc-function/design.md#function-custom-domain). INVALID_STATUS here is a
 // function never deployed or being deleted, not a busy one, so it has its own sentence; any other answer reads as above.
 export function functionHostnameErrorText(err: unknown, t: Messages): string {
   switch ((err as AxiosError<{ code?: string }>).response?.data?.code) {

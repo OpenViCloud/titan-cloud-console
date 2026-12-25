@@ -1,5 +1,5 @@
 // A custom hostname of a function has one status, as the server sends it
-// (titan-ops docs/features/ovc-function/design.md#function-custom-domain):
+// (titan-ops features/ovc-function/design.md#function-custom-domain):
 //   Creating · Deleting   — a command waits
 //   WaitingForDns         — Cloudflare does not see the CNAME yet
 //   WaitingForCertificate — the CNAME is seen, the certificate is not issued yet
