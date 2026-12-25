@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { FunctionUploadModal } from '@/components/function/FunctionUploadModal'
+import { FunctionDomainsPanel } from '@/components/function/FunctionDomainsPanel'
 import {
   LOG_WINDOWS_MINUTES, useDeleteFunction, useDeployFunction, useFunctionClusters, useFunctionLogs, useFunctionVersions, useFunctions,
   type CloudFunction, type FunctionVersion, type LogWindowMinutes,
@@ -18,13 +19,14 @@ import { cn } from '@/lib/utils'
 import { useFormat, useT } from '@/i18n/LanguageContext'
 import type { Messages } from '@/i18n/en'
 
-type Tab = 'overview' | 'versions' | 'logs'
+type Tab = 'overview' | 'versions' | 'logs' | 'domains'
 
 function tabs(t: Messages): { id: Tab; label: string }[] {
   return [
     { id: 'overview', label: t.functionDetail.tabOverview },
     { id: 'versions', label: t.functionDetail.tabVersions },
     { id: 'logs', label: t.functionDetail.tabLogs },
+    { id: 'domains', label: t.functionDetail.tabDomains },
   ]
 }
 
@@ -324,6 +326,12 @@ export function FunctionDetailPage() {
       {tab === 'logs' && (
         <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label={t.functionDetail.tabLogs}>
           <LogsPanel fn={fn} versions={versions} />
+        </section>
+      )}
+
+      {tab === 'domains' && (
+        <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label={t.functionDetail.tabDomains}>
+          <FunctionDomainsPanel functionId={fn.id} />
         </section>
       )}
 

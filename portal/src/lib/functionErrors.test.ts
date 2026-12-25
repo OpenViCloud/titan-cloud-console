@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { en } from '@/i18n/en'
 import { vi } from '@/i18n/vi'
-import { functionErrorText } from './functionErrors'
+import { functionErrorText, functionHostnameErrorText } from './functionErrors'
 
 // What the server answers when it refuses a function request: the shape axios hands to a catch.
 const refused = (code: string, title = '') => ({ response: { status: 400, data: { code, title } } })
@@ -59,5 +59,39 @@ describe('functionErrorText', () => {
     expect(functionErrorText(refused('FUNCTION_ARTIFACT_UNAVAILABLE'), vi, 'keep')).toBe('Chưa xử lý được code của phiên bản đó. Hãy thử lại.')
     expect(functionErrorText(refused('FUNCTION_INSTANCE_QUOTA_EXCEEDED', 'would keep 11; the most is 10.'), vi))
       .toBe('Tổng số instance giữ chạy của các function vượt giới hạn: would keep 11; the most is 10.')
+  })
+})
+
+describe('functionHostnameErrorText', () => {
+  it('gives each refused add its own sentence', () => {
+    expect(functionHostnameErrorText(refused('INVALID_FUNCTION_HOSTNAME', 'bad'), en))
+      .toBe('This hostname cannot be added. Use a name such as app.example.com, without *, and not ovc-run.com, openvicloud.com or a name under them.')
+    expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_QUOTA_EXCEEDED'), en))
+      .toBe('You have reached the limit of 5 hostnames across all your functions. Delete one first.')
+    expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_TAKEN'), en))
+      .toBe("This hostname is already used by a function, yours or another account's.")
+  })
+
+  it('says a function takes a hostname only once deployed and while not being deleted, and leaves the busy sentence to the rest', () => {
+    expect(functionHostnameErrorText(refused('INVALID_STATUS'), en))
+      .toBe('Deploy the function first. A function being deleted takes no new hostname.')
+    expect(functionErrorText(refused('INVALID_STATUS'), en)).toBe('The function is busy with another request. Wait for it to end.')
+  })
+
+  it('words any other answer as a function request does', () => {
+    expect(functionHostnameErrorText(refused('TENANT_SUSPENDED'), en)).toBe(en.functionErrors.tenantSuspended)
+    expect(functionHostnameErrorText(refused('VALIDATION_ERROR', "'hostname' is too long."), en)).toBe("The request was refused: 'hostname' is too long.")
+    expect(functionHostnameErrorText(new Error('network'), en)).toBe(en.functionErrors.generic)
+  })
+
+  it('reads in Vietnamese', () => {
+    expect(functionHostnameErrorText(refused('INVALID_FUNCTION_HOSTNAME'), vi))
+      .toBe('Không thêm được tên miền này. Hãy dùng tên như app.example.com, không có dấu *, và không phải ovc-run.com, openvicloud.com hay tên thuộc chúng.')
+    expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_QUOTA_EXCEEDED'), vi))
+      .toBe('Bạn đã đạt giới hạn 5 tên miền trên tất cả function. Hãy xoá bớt một tên miền trước.')
+    expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_TAKEN'), vi))
+      .toBe('Tên miền này đã được một function dùng, của bạn hoặc của tài khoản khác.')
+    expect(functionHostnameErrorText(refused('INVALID_STATUS'), vi))
+      .toBe('Hãy deploy function trước. Function đang bị xoá không nhận thêm tên miền.')
   })
 })
