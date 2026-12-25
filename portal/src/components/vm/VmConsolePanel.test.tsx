@@ -36,7 +36,7 @@ const xterm = vi.hoisted(() => {
       this.buffer.active.length = length
       this.writeListeners.forEach(listener => listener())
     }
-    // vim or less starts (the alternate buffer, as long as the rows, one more after a resize back) or quits (back to
+    // vim or less starts (the alternate buffer, as long as the rows, longer after a resize back) or quits (back to
     // the normal buffer's lines).
     switchBuffer(type: 'normal' | 'alternate', length: number) {
       this.buffer.active.type = type
@@ -590,7 +590,7 @@ describe('VmConsolePanel', () => {
       act(() => terminal.resizeTo(149, 24))
       expect(screenBox.dataset.history).toBe('scrolls')
 
-      // xterm 6 leaves the alternate buffer one line longer than the rows after a resize up and back.
+      // xterm 6 can leave the alternate buffer longer than the rows after a resize up and back (here one line).
       act(() => terminal.switchBuffer('alternate', 25))
       expect(screenBox.dataset.history).toBe('none')
       act(() => terminal.wrote(25))

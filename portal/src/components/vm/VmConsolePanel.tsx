@@ -119,7 +119,7 @@ export function VmConsolePanel({ vm }: { vm: VmStateFields & { id: string } }) {
     const encoder = new TextEncoder()
     created.onData(data => sendWhenOpen(socketRef.current, encoder.encode(data)))
     // History to scroll: the normal buffer is in use and holds more lines than the rows. Never on the alternate screen
-    // (vim, less), which xterm can leave a line longer than the rows after a resize, nor after clear; the scrollbar
+    // (vim, less), which xterm can leave longer than the rows after a resize, nor after clear; the scrollbar
     // shows only then (index.css).
     const followHistory = () => {
       const active = created.buffer.active
