@@ -3,8 +3,9 @@
 //   Creating · Deleting   — a command waits
 //   WaitingForDns         — Cloudflare does not see the CNAME yet
 //   WaitingForCertificate — the CNAME is seen, the certificate is not issued yet
-//   Active · Unknown · NotFound · Failed — settled; Deleted is never listed
-// The two waits on the customer's DNS refresh too: the worker's reconciler moves them on without any click.
+//   Unknown               — the last command ended without the worker reading the hostname; its next read replaces it
+//   Active · NotFound · Failed — settled; Deleted is never listed
+// The two waits on the customer's DNS and Unknown refresh too: the worker's reconciler moves them on without any click.
 
 import type { BadgeProps } from '@/components/ui/badge'
 import { POLL_MS } from '@/hooks/pollUntilSettled'
@@ -14,7 +15,7 @@ function isCommandWaiting(row: { status: string }): boolean {
 }
 
 function isMoving(row: { status: string }): boolean {
-  return isCommandWaiting(row) || row.status === 'WaitingForDns' || row.status === 'WaitingForCertificate'
+  return isCommandWaiting(row) || row.status === 'WaitingForDns' || row.status === 'WaitingForCertificate' || row.status === 'Unknown'
 }
 
 export const functionHostnameStateVariant: Record<string, BadgeProps['variant']> = {

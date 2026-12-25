@@ -65,7 +65,7 @@ describe('functionErrorText', () => {
 describe('functionHostnameErrorText', () => {
   it('gives each refused add its own sentence', () => {
     expect(functionHostnameErrorText(refused('INVALID_FUNCTION_HOSTNAME', 'bad'), en))
-      .toBe('This hostname cannot be added. Use a name such as app.example.com, without *, and not ovc-run.com, openvicloud.com or a name under them.')
+      .toBe('This hostname cannot be added. Use an ASCII name such as app.example.com (a name with other letters in its xn-- form), without *, and not ovc-run.com, openvicloud.com or a name under them.')
     expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_QUOTA_EXCEEDED'), en))
       .toBe('You have reached the limit of 5 hostnames across all your functions. Delete one first.')
     expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_TAKEN'), en))
@@ -74,7 +74,7 @@ describe('functionHostnameErrorText', () => {
 
   it('says a function takes a hostname only once deployed and while not being deleted, and leaves the busy sentence to the rest', () => {
     expect(functionHostnameErrorText(refused('INVALID_STATUS'), en))
-      .toBe('Deploy the function first. A function being deleted takes no new hostname.')
+      .toBe('A function takes a hostname once its first deploy has finished, and not while it is being deleted.')
     expect(functionErrorText(refused('INVALID_STATUS'), en)).toBe('The function is busy with another request. Wait for it to end.')
   })
 
@@ -86,12 +86,12 @@ describe('functionHostnameErrorText', () => {
 
   it('reads in Vietnamese', () => {
     expect(functionHostnameErrorText(refused('INVALID_FUNCTION_HOSTNAME'), vi))
-      .toBe('Không thêm được tên miền này. Hãy dùng tên như app.example.com, không có dấu *, và không phải ovc-run.com, openvicloud.com hay tên thuộc chúng.')
+      .toBe('Không thêm được tên miền này. Hãy dùng tên ASCII như app.example.com (tên có chữ khác thì viết ở dạng xn--), không có dấu *, và không phải ovc-run.com, openvicloud.com hay tên thuộc chúng.')
     expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_QUOTA_EXCEEDED'), vi))
       .toBe('Bạn đã đạt giới hạn 5 tên miền trên tất cả function. Hãy xoá bớt một tên miền trước.')
     expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_TAKEN'), vi))
       .toBe('Tên miền này đã được một function dùng, của bạn hoặc của tài khoản khác.')
     expect(functionHostnameErrorText(refused('INVALID_STATUS'), vi))
-      .toBe('Hãy deploy function trước. Function đang bị xoá không nhận thêm tên miền.')
+      .toBe('Function chỉ nhận tên miền khi lần deploy đầu đã xong, và không nhận khi đang bị xoá.')
   })
 })
