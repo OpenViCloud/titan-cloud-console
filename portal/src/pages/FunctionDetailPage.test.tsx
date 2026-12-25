@@ -492,3 +492,167 @@ describe('FunctionDetailPage', () => {
     expect(screen.queryByText('This function does not exist or was deleted.')).not.toBeInTheDocument()
   })
 })
+
+describe('FunctionDetailPage, Domains tab', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const active = {
+    id: 'h1', hostname: 'api.example.com', status: 'Active', cnameTarget: 'domains.ovc-run.com',
+    requestFailureReason: null, requestFailedAt: null, createdAt: '2026-12-20T08:00:00Z',
+  }
+  const failed = {
+    ...active, id: 'h2', hostname: 'shop.example.org', status: 'Failed',
+    requestFailureReason: 'The hostname could not be added on the cluster.', requestFailedAt: '2026-12-21T08:00:00Z', createdAt: '2026-12-21T07:00:00Z',
+  }
+  const creating = { ...active, id: 'h3', hostname: 'new.example.net', status: 'Creating', createdAt: '2026-12-22T07:00:00Z' }
+
+  async function openDomains(lang: 'en' | 'vi' = 'en') {
+    renderPage(lang)
+    await userEvent.click(await screen.findByRole('tab', { name: lang === 'en' ? 'Domains' : 'Tên miền' }))
+    return screen.findByRole('region', { name: lang === 'en' ? 'Domains' : 'Tên miền' })
+  }
+
+  it('lists each hostname with its status, the name to point the CNAME at, and why a failed one failed', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json([active, failed])))
+    const panel = await openDomains()
+
+    const first = await within(panel).findByTestId('hostname-api.example.com')
+    expect(within(first).getByText('Active')).toBeInTheDocument()
+    expect(within(first).getByText('domains.ovc-run.com')).toBeInTheDocument()
+    const second = within(panel).getByTestId('hostname-shop.example.org')
+    expect(within(second).getByText('Failed')).toBeInTheDocument()
+    expect(within(second).getByText('The hostname could not be added on the cluster.')).toBeInTheDocument()
+    const order = within(panel).getAllByTestId(/^hostname-/).map(el => el.getAttribute('data-testid'))
+    expect(order).toEqual(['hostname-api.example.com', 'hostname-shop.example.org'])
+  })
+
+  it('says the target is not there yet when the server has none', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json([{ ...active, cnameTarget: null }])))
+    const panel = await openDomains()
+    expect(within(await within(panel).findByTestId('hostname-api.example.com')).getByText('Not available yet')).toBeInTheDocument()
+  })
+
+  it('says there is no hostname yet', async () => {
+    serve()
+    server.use(http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json([])))
+    const panel = await openDomains()
+    expect(await within(panel).findByText('No hostname yet')).toBeInTheDocument()
+  })
+
+  it('adds a hostname with an idempotency key, and the new one shows in the list', async () => {
+    serve()
+    let listed = [active]
+    let sent: { key: string | null; body: unknown } | undefined
+    server.use(
+      http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json(listed)),
+      http.post('*/v1/tenant/functions/f1/hostnames', async ({ request }) => {
+        sent = { key: request.headers.get('Idempotency-Key'), body: await request.json() }
+        listed = [active, creating]
+        return HttpResponse.json({ hostnameId: 'h3' }, { status: 201 })
+      }),
+    )
+    const panel = await openDomains()
+    await within(panel).findByTestId('hostname-api.example.com')
+
+    await userEvent.type(within(panel).getByLabelText('Hostname'), ' new.example.net ')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add' }))
+
+    const added = await within(panel).findByTestId('hostname-new.example.net')
+    expect(within(added).getByText('Creating')).toBeInTheDocument()
+    expect(sent?.body).toEqual({ hostname: 'new.example.net' })
+    expect(sent?.key).not.toBeNull()
+    expect(within(panel).getByLabelText('Hostname')).toHaveValue('')
+  })
+
+  it('asks before deleting, then shows the hostname as Deleting, and offers no delete while one is being added', async () => {
+    serve()
+    let listed = [active, creating]
+    let deleted: string | undefined
+    server.use(
+      http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json(listed)),
+      http.delete('*/v1/tenant/functions/f1/hostnames/:hostnameId', ({ params }) => {
+        deleted = params.hostnameId as string
+        listed = [{ ...active, status: 'Deleting' }, creating]
+        return new HttpResponse(null, { status: 202 })
+      }),
+    )
+    const panel = await openDomains()
+    await within(panel).findByTestId('hostname-api.example.com')
+    expect(within(panel).queryByRole('button', { name: 'Delete new.example.net' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Delete api.example.com' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete api.example.com?')).toBeInTheDocument()
+    expect(deleted).toBeUndefined()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(deleted).toBe('h1'))
+    expect(await within(screen.getByTestId('hostname-api.example.com')).findByText('Deleting')).toBeInTheDocument()
+  })
+
+  it('refreshes the list by itself while a hostname waits for DNS, and stops once it is Active', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      serve()
+      let reads = 0
+      server.use(http.get('*/v1/tenant/functions/f1/hostnames', () => {
+        reads += 1
+        return HttpResponse.json([{ ...active, status: reads === 1 ? 'WaitingForDns' : 'Active' }])
+      }))
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      renderPage()
+      await user.click(await screen.findByRole('tab', { name: 'Domains' }))
+      const row = () => screen.getByTestId('hostname-api.example.com')
+      expect(await screen.findByText('WaitingForDns')).toBeInTheDocument()
+
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(await within(row()).findByText('Active')).toBeInTheDocument()
+      const readsWhenActive = reads
+
+      await vi.advanceTimersByTimeAsync(16_000)
+      expect(reads).toBe(readsWhenActive)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    [422, 'INVALID_FUNCTION_HOSTNAME', 'This hostname cannot be added. Use an ASCII name such as app.example.com (a name with other letters in its xn-- form), without *, and not ovc-run.com, openvicloud.com or a name under them.'],
+    [422, 'FUNCTION_HOSTNAME_QUOTA_EXCEEDED', 'You have reached the limit of 5 hostnames across all your functions. Delete one first.'],
+    [409, 'FUNCTION_HOSTNAME_TAKEN', "This hostname is already used by a function, yours or another account's."],
+    [422, 'INVALID_STATUS', 'A function takes a hostname once a deploy has succeeded, and not while it is being deleted.'],
+  ])('says why an add answered %i %s was refused', async (status, code, sentence) => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json([])),
+      http.post('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json({ status, title: 'refused', code }, { status })),
+    )
+    const panel = await openDomains()
+    await within(panel).findByText('No hostname yet')
+
+    await userEvent.type(within(panel).getByLabelText('Hostname'), 'app.example.com')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add' }))
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(sentence)
+    expect(within(panel).getByLabelText('Hostname')).toHaveValue('app.example.com')
+  })
+
+  it('reads in Vietnamese, status words left in English', async () => {
+    serve()
+    server.use(
+      http.get('*/v1/tenant/functions/f1/hostnames', () => HttpResponse.json([active])),
+      http.post('*/v1/tenant/functions/f1/hostnames', () =>
+        HttpResponse.json({ status: 422, title: 'refused', code: 'FUNCTION_HOSTNAME_QUOTA_EXCEEDED' }, { status: 422 })),
+    )
+    const panel = await openDomains('vi')
+    const row = await within(panel).findByTestId('hostname-api.example.com')
+    expect(within(row).getByText('Active')).toBeInTheDocument()
+    expect(within(panel).getByRole('columnheader', { name: 'Trỏ CNAME tới' })).toBeInTheDocument()
+
+    await userEvent.type(within(panel).getByLabelText('Tên miền'), 'app.example.com')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Thêm' }))
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('Bạn đã đạt giới hạn 5 tên miền trên tất cả function. Hãy xoá bớt một tên miền trước.')
+  })
+})
