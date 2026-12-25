@@ -74,7 +74,7 @@ describe('functionHostnameErrorText', () => {
 
   it('says a function takes a hostname only once deployed and while not being deleted, and leaves the busy sentence to the rest', () => {
     expect(functionHostnameErrorText(refused('INVALID_STATUS'), en))
-      .toBe('A function takes a hostname once its first deploy has finished, and not while it is being deleted.')
+      .toBe('A function takes a hostname once a deploy has succeeded, and not while it is being deleted.')
     expect(functionErrorText(refused('INVALID_STATUS'), en)).toBe('The function is busy with another request. Wait for it to end.')
   })
 
@@ -92,6 +92,6 @@ describe('functionHostnameErrorText', () => {
     expect(functionHostnameErrorText(refused('FUNCTION_HOSTNAME_TAKEN'), vi))
       .toBe('Tên miền này đã được một function dùng, của bạn hoặc của tài khoản khác.')
     expect(functionHostnameErrorText(refused('INVALID_STATUS'), vi))
-      .toBe('Function chỉ nhận tên miền khi lần deploy đầu đã xong, và không nhận khi đang bị xoá.')
+      .toBe('Function nhận tên miền khi đã có một lần deploy thành công, và không nhận khi đang bị xoá.')
   })
 })

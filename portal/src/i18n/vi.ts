@@ -479,7 +479,7 @@ export const vi: Messages = {
     invalid: 'Không thêm được tên miền này. Hãy dùng tên ASCII như app.example.com (tên có chữ khác thì viết ở dạng xn--), không có dấu *, và không phải ovc-run.com, openvicloud.com hay tên thuộc chúng.',
     quotaExceeded: 'Bạn đã đạt giới hạn 5 tên miền trên tất cả function. Hãy xoá bớt một tên miền trước.',
     taken: 'Tên miền này đã được một function dùng, của bạn hoặc của tài khoản khác.',
-    notDeployed: 'Function chỉ nhận tên miền khi lần deploy đầu đã xong, và không nhận khi đang bị xoá.',
+    notDeployed: 'Function nhận tên miền khi đã có một lần deploy thành công, và không nhận khi đang bị xoá.',
   },
   functionSecrets: {
     title: 'Function secret',

@@ -481,7 +481,7 @@ export const en = {
     invalid: 'This hostname cannot be added. Use an ASCII name such as app.example.com (a name with other letters in its xn-- form), without *, and not ovc-run.com, openvicloud.com or a name under them.',
     quotaExceeded: 'You have reached the limit of 5 hostnames across all your functions. Delete one first.',
     taken: "This hostname is already used by a function, yours or another account's.",
-    notDeployed: 'A function takes a hostname once its first deploy has finished, and not while it is being deleted.',
+    notDeployed: 'A function takes a hostname once a deploy has succeeded, and not while it is being deleted.',
   },
   functionSecrets: {
     title: 'Function secrets',

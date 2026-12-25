@@ -622,7 +622,7 @@ describe('FunctionDetailPage, Domains tab', () => {
     [422, 'INVALID_FUNCTION_HOSTNAME', 'This hostname cannot be added. Use an ASCII name such as app.example.com (a name with other letters in its xn-- form), without *, and not ovc-run.com, openvicloud.com or a name under them.'],
     [422, 'FUNCTION_HOSTNAME_QUOTA_EXCEEDED', 'You have reached the limit of 5 hostnames across all your functions. Delete one first.'],
     [409, 'FUNCTION_HOSTNAME_TAKEN', "This hostname is already used by a function, yours or another account's."],
-    [422, 'INVALID_STATUS', 'A function takes a hostname once its first deploy has finished, and not while it is being deleted.'],
+    [422, 'INVALID_STATUS', 'A function takes a hostname once a deploy has succeeded, and not while it is being deleted.'],
   ])('says why an add answered %i %s was refused', async (status, code, sentence) => {
     serve()
     server.use(
