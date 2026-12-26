@@ -38,7 +38,7 @@ function render(config: string | null) {
 describe('the page policy', () => {
   it('runs the inline script of index.html by its hash, and no other inline script', () => {
     const page = readFileSync(join(root, 'index.html'), 'utf8')
-    const hashes = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    const hashes = [...page.matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi)]
       .map(([, body]) => `'sha256-${createHash('sha256').update(body).digest('base64')}'`)
     expect(hashes).toHaveLength(1)
     expect(policy(template)['script-src']).toEqual(["'self'", ...hashes, 'https://static.cloudflareinsights.com'])
