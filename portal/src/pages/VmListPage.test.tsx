@@ -147,13 +147,13 @@ describe('VmListPage', () => {
     expect(screen.queryByRole('button', { name: /^start$/i })).not.toBeInTheDocument()
   })
 
-  // Delete wins over a waiting stop or start (titan-ops features/vm/design.md#requests-follow-incus).
-  it('offers Delete while a start waits', async () => {
-    server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm(st('Starting'))])))
+  // The server refuses the delete until the start or stop ends (titan-ops features/vm/design.md#conflict-and-delete-wins).
+  it.each(['Starting', 'Stopping'])('holds Delete back while the VM is %s', async status => {
+    server.use(http.get('*/v1/tenant/vms', () => HttpResponse.json([vm(st(status))])))
     renderWithProviders(<MemoryRouter><VmListPage /></MemoryRouter>)
     await waitFor(() => expect(screen.getByText('web-01')).toBeInTheDocument())
-    expect(screen.getByText('Starting')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^delete$/i })).toBeEnabled()
+    expect(screen.getByText(status)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^delete$/i })).toBeDisabled()
   })
 
   // A refusal the portal has no copy for gets the generic toast: it says the delete failed.
