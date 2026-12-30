@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
@@ -313,6 +313,24 @@ describe('FunctionsPage', () => {
       await fill(label, right)
       expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
     }
+    expect(created).toBe(0)
+  })
+
+  // A lone "-" reads as an empty value: without its own case the version would run cron with the function's timeout.
+  it('refuses a run timeout the browser cannot read as a number', async () => {
+    withCatalog()
+    let created = 0
+    server.use(http.post('*/v1/tenant/functions', () => { created += 1; return HttpResponse.json({ functionId: 'f9' }, { status: 201 }) }))
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
+    const run = within(dialog).getByLabelText('Run timeout (seconds)')
+    // jsdom never reports badInput, so the test states it.
+    Object.defineProperty(run, 'validity', { configurable: true, value: { badInput: true } })
+    fireEvent.input(run)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Run timeout is 15 to 300 seconds')
     expect(created).toBe(0)
   })
 

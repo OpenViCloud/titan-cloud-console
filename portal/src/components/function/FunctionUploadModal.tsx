@@ -425,7 +425,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
                 min={MIN_TIMEOUT_SECONDS}
                 max={MAX_CRON_TIMEOUT_SECONDS}
                 value={draft.cronTimeoutSeconds ?? ''}
-                onChange={e => set('cronTimeoutSeconds', e.target.value === '' && !e.target.validity.badInput ? null : Number(e.target.value))}
+                // onInput: a lone "-" leaves the value empty, and React fires no onChange for a value that did not change.
+                onInput={e => set('cronTimeoutSeconds', e.currentTarget.value === '' && !e.currentTarget.validity.badInput ? null : Number(e.currentTarget.value))}
                 disabled={locked}
                 aria-describedby="function-cron-timeout-hint"
               />
