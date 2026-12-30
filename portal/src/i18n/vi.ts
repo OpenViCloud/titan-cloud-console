@@ -314,7 +314,7 @@ export const vi: Messages = {
     namePlaceholder: 'vd. hello-api',
     runtime: 'Runtime',
     selectRuntime: 'Chọn runtime',
-    supportedUntil: (date: string) => `hỗ trợ tới ${date}`,
+    supportedUntil: (date: string) => `Hỗ trợ tới ${date}.`,
     handler: 'Handler',
     handlerPlaceholder: 'vd. main.handler',
     handlerHint: 'Tên file, rồi tên hàm: main.handler.',

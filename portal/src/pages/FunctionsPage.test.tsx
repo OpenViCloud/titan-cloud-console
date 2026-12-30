@@ -287,6 +287,47 @@ describe('FunctionsPage', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
   })
 
+  // The browser words its own refusal of a number out of range in its own language, so the form refuses it itself.
+  it('names a number out of its range in the words of the portal, before anything is sent', async () => {
+    withCatalog()
+    let created = 0
+    server.use(http.post('*/v1/tenant/functions', () => { created += 1; return HttpResponse.json({ functionId: 'f9' }, { status: 201 }) }))
+    renderPage()
+    const dialog = await fillCreateForm()
+    await userEvent.type(within(dialog).getByLabelText('Schedule (cron, UTC)'), '*/5 * * * *')
+    const submit = within(dialog).getByRole('button', { name: 'Create and deploy' })
+    const fill = async (label: string, value: string) => {
+      const field = within(dialog).getByLabelText(label)
+      await userEvent.clear(field)
+      await userEvent.type(field, value)
+    }
+
+    for (const [label, wrong, right, sentence] of [
+      ['Timeout (seconds)', '90', '30', 'Timeout is 15 to 60 seconds'],
+      ['Run timeout (seconds)', '400', '120', 'Run timeout is 15 to 300 seconds'],
+      ['Maximum instances', '11', '10', 'maximum instances is 1 to 10'],
+    ]) {
+      await fill(label, wrong)
+      await userEvent.click(submit)
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(sentence)
+      await fill(label, right)
+      expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    }
+    expect(created).toBe(0)
+  })
+
+  it('says under the runtime until when the chosen one is supported, and lists the names alone', async () => {
+    withCatalog()
+    renderPage()
+    const dialog = await fillCreateForm()
+
+    const runtime = within(dialog).getByLabelText('Runtime')
+    expect(within(runtime).getByRole('option', { name: 'python3.15' })).toBeInTheDocument()
+    expect(runtime).toHaveAccessibleDescription('Supported until Oct 31, 2031.')
+    await userEvent.selectOptions(runtime, 'go')
+    expect(runtime).not.toHaveAccessibleDescription()
+  })
+
   it('drops the sentence of a mistake once that mistake is corrected, before the next submit', async () => {
     withCatalog()
     renderPage()

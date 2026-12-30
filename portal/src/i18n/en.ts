@@ -316,7 +316,7 @@ export const en = {
     namePlaceholder: 'e.g. hello-api',
     runtime: 'Runtime',
     selectRuntime: 'Select a runtime',
-    supportedUntil: (date: string) => `supported until ${date}`,
+    supportedUntil: (date: string) => `Supported until ${date}.`,
     handler: 'Handler',
     handlerPlaceholder: 'e.g. main.handler',
     handlerHint: 'The file, then the function: main.handler.',

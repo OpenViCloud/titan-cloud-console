@@ -188,6 +188,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
     }
   }
 
+  const supportEndsOn = runtimes.find(r => r.name === draft.runtime)?.supportEndsOn ?? null
   const shownError = error !== '' ? error : refused !== '' && localProblem() === refused ? refused : ''
 
   const stepText = step === 'create' ? t.functionForm.stepCreate
@@ -201,7 +202,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
           <DialogTitle>{creating ? t.functionForm.createTitle : t.functionForm.uploadTitle}</DialogTitle>
           <DialogDescription>{creating ? t.functionForm.createDescription : t.functionForm.uploadDescription}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4" aria-busy={working}>
+        {/* noValidate: the browser would refuse a number out of range in its own language, before localProblem names it. */}
+        <form noValidate onSubmit={handleSubmit} className="space-y-4" aria-busy={working}>
           {creating && (
             <div className="space-y-1.5">
               <label htmlFor="function-name" className={fieldClass}>{t.functionForm.name}</label>
@@ -225,14 +227,16 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
                 value={draft.runtime}
                 onChange={e => set('runtime', e.target.value)}
                 disabled={locked}
+                aria-describedby={supportEndsOn === null ? undefined : 'function-runtime-hint'}
               >
                 <option value="">{t.functionForm.selectRuntime}</option>
                 {runtimes.map(r => (
                   <option key={r.name} value={r.name}>
-                    {r.supportEndsOn === null ? r.name : `${r.name} (${t.functionForm.supportedUntil(f.date(r.supportEndsOn))})`}
+                    {r.name}
                   </option>
                 ))}
               </select>
+              {supportEndsOn !== null && <p id="function-runtime-hint" className="text-xs text-faint">{t.functionForm.supportedUntil(f.date(supportEndsOn))}</p>}
             </div>
             {takesHandler(draft.runtime) && (
               <div className="space-y-1.5">
@@ -314,7 +318,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
           <fieldset className="space-y-2">
             <legend className={fieldClass}>{t.functionForm.env}</legend>
             {draft.env.map((row, i) => (
-              <div key={i} className="flex gap-2">
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
                 <Input
                   aria-label={t.functionForm.envNameAt(i + 1)}
                   placeholder={t.functionForm.envName}
@@ -421,7 +425,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
                 min={MIN_TIMEOUT_SECONDS}
                 max={MAX_CRON_TIMEOUT_SECONDS}
                 value={draft.cronTimeoutSeconds ?? ''}
-                onChange={e => set('cronTimeoutSeconds', e.target.value === '' ? null : Number(e.target.value))}
+                onChange={e => set('cronTimeoutSeconds', e.target.value === '' && !e.target.validity.badInput ? null : Number(e.target.value))}
                 disabled={locked}
                 aria-describedby="function-cron-timeout-hint"
               />
