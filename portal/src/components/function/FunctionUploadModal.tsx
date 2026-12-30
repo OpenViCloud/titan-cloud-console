@@ -349,7 +349,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
             {draft.secrets.map((row, i) => {
               const picked = secrets.find(s => s.name === row.secret)
               return (
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_auto]">
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(8.5rem,1fr)_auto]">
                   <div className="col-span-3 sm:col-span-1">
                     <Input
                       aria-label={t.functionForm.secretVariableAt(i + 1)}
