@@ -88,6 +88,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
   // Keeping the code of an earlier version is the way of a version whose config changes; a zip is the way of new code.
   const [keepCode, setKeepCode] = useState(keepable !== undefined)
   const [error, setError] = useState('')
+  // What the last submit refused before sending anything. It shows only while the form still has that problem.
+  const [refused, setRefused] = useState('')
   const [step, setStep] = useState<Step>('idle')
   // The function and the version this submission made, kept when a later step failed.
   const [createdId, setCreatedId] = useState<string | null>(null)
@@ -111,6 +113,7 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
     setCode(null)
     setKeepCode(keepable !== undefined)
     setError('')
+    setRefused('')
     setStep('idle')
     setCreatedId(null)
     setUploadedId(null)
@@ -135,11 +138,11 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const problem = localProblem()
+    setError('')
+    setRefused(problem ?? '')
     if (problem !== null) {
-      setError(problem)
       return
     }
-    setError('')
     let functionId = target?.functionId ?? createdId
     let versionId = uploadedId
     try {
@@ -184,6 +187,8 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
       }
     }
   }
+
+  const shownError = error !== '' ? error : refused !== '' && localProblem() === refused ? refused : ''
 
   const stepText = step === 'create' ? t.functionForm.stepCreate
     : step === 'upload' ? (keepCode ? t.functionForm.stepMakeVersion : t.functionForm.stepUpload)
@@ -344,15 +349,17 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
             {draft.secrets.map((row, i) => {
               const picked = secrets.find(s => s.name === row.secret)
               return (
-                <div key={i} className="flex gap-2">
-                  <Input
-                    aria-label={t.functionForm.secretVariableAt(i + 1)}
-                    placeholder={t.functionForm.secretVariable}
-                    value={row.envName}
-                    onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, envName: e.target.value } : r)))}
-                    disabled={locked}
-                    className="font-mono text-xs"
-                  />
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_auto]">
+                  <div className="col-span-3 sm:col-span-1">
+                    <Input
+                      aria-label={t.functionForm.secretVariableAt(i + 1)}
+                      placeholder={t.functionForm.secretVariable}
+                      value={row.envName}
+                      onChange={e => set('secrets', draft.secrets.map((r, j) => (j === i ? { ...r, envName: e.target.value } : r)))}
+                      disabled={locked}
+                      className="font-mono text-xs"
+                    />
+                  </div>
                   <select
                     aria-label={t.functionForm.secretAt(i + 1)}
                     className={selectClass}
@@ -426,12 +433,12 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
             <fieldset className="space-y-2">
               <legend className={fieldClass}>{t.functionForm.codeSource}</legend>
               <label className="flex items-center gap-2 text-sm text-foreground">
-                <input type="radio" name="function-code-source" checked={keepCode} onChange={() => { setKeepCode(true); setError('') }} disabled={locked} />
+                <input type="radio" name="function-code-source" checked={keepCode} onChange={() => { setKeepCode(true); setError(''); setRefused('') }} disabled={locked} />
                 {t.functionForm.keepCode(keepable.number)}
               </label>
               <p className="pl-6 text-xs text-faint">{t.functionForm.keepCodeHint}</p>
               <label className="flex items-center gap-2 text-sm text-foreground">
-                <input type="radio" name="function-code-source" checked={!keepCode} onChange={() => { setKeepCode(false); setError('') }} disabled={locked} />
+                <input type="radio" name="function-code-source" checked={!keepCode} onChange={() => { setKeepCode(false); setError(''); setRefused('') }} disabled={locked} />
                 {t.functionForm.uploadNewCode}
               </label>
             </fieldset>
@@ -440,22 +447,31 @@ export function FunctionUploadModal({ open, onOpenChange, target, initial, keepa
           {!keepCode && (
             <div className="space-y-1.5">
               <label htmlFor="function-code" className={fieldClass}>{t.functionForm.code}</label>
-              <input
-                id="function-code"
-                type="file"
-                accept=".zip,application/zip"
-                onChange={e => setCode(e.target.files?.[0] ?? null)}
-                disabled={locked}
-                aria-describedby="function-code-hint"
-                className="block w-full text-sm text-soft-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm"
-              />
+              {/* The browser words its own file button in its own language, so the input lies transparent over ours: a
+                  click, the keyboard and a dropped file still reach it. */}
+              <div className="relative flex items-center gap-3">
+                <input
+                  id="function-code"
+                  type="file"
+                  accept=".zip,application/zip"
+                  onChange={e => setCode(e.target.files?.[0] ?? null)}
+                  disabled={locked}
+                  title={code?.name ?? t.functionForm.noFileChosen}
+                  aria-describedby="function-code-file function-code-hint"
+                  className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+                />
+                <span aria-hidden="true" className="shrink-0 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground peer-hover:bg-muted peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-disabled:opacity-40">
+                  {t.functionForm.chooseFile}
+                </span>
+                <span id="function-code-file" className="min-w-0 truncate text-sm text-soft-foreground">{code?.name ?? t.functionForm.noFileChosen}</span>
+              </div>
               <p id="function-code-hint" className="text-xs text-faint">{t.functionForm.codeHint}</p>
             </div>
           )}
 
           {working && <p role="status" className="text-xs text-soft-foreground">{stepText}</p>}
-          {error && (
-            <p role="alert" className="rounded-md border border-bad-border bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>
+          {shownError !== '' && (
+            <p role="alert" className="rounded-md border border-bad-border bg-bad-soft px-3 py-2 text-xs text-bad">{shownError}</p>
           )}
           <DialogFooter>
             <DialogClose asChild>

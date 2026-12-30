@@ -153,9 +153,9 @@ describe('FunctionsPage', () => {
     const memory = within(dialog).getByLabelText('Memory')
     await waitFor(() => expect(within(memory).getAllByRole('option')).toHaveLength(4))
     expect(within(memory).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['256', '512', '1024', '2048'])
-    expect(within(memory).getByRole('option', { name: '256 MiB · 0.25 vCPU · 43 ₫ per hour alive' })).toBeInTheDocument()
+    expect(within(memory).getByRole('option', { name: '256 MiB · 0.25 vCPU · 43 ₫/hour' })).toBeInTheDocument()
     expect(memory).toHaveValue('256')
-    expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 340 ₫ per hour alive' })).toBeInTheDocument()
+    expect(within(memory).getByRole('option', { name: '2048 MiB · 2 vCPU · 340 ₫/hour' })).toBeInTheDocument()
     expect(within(dialog).getByText(/a function with no instance costs nothing/i)).toBeInTheDocument()
   })
 
@@ -244,7 +244,7 @@ describe('FunctionsPage', () => {
     const dialog = await screen.findByRole('dialog')
 
     const memory = within(dialog).getByLabelText('Bộ nhớ')
-    expect(await within(memory).findByRole('option', { name: '512 MiB · 0,5 vCPU · 85 ₫ mỗi giờ hoạt động' })).toBeInTheDocument()
+    expect(await within(memory).findByRole('option', { name: '512 MiB · 0,5 vCPU · 85 ₫/giờ' })).toBeInTheDocument()
   })
 
   it('asks no handler for Go', async () => {
@@ -285,6 +285,34 @@ describe('FunctionsPage', () => {
     const dialog = await fillCreateForm()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('drops the sentence of a mistake once that mistake is corrected, before the next submit', async () => {
+    withCatalog()
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Create function' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and deploy' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Name is required')
+
+    await userEvent.clear(within(dialog).getByLabelText('Timeout (seconds)'))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Name is required')
+
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'hello')
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('words the choice of the zip in the language of the portal and names the file picked', async () => {
+    withCatalog()
+    renderPage('vi')
+    await userEvent.click(await screen.findByRole('button', { name: 'Tạo function' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Chọn file')).toBeInTheDocument()
+    expect(within(dialog).getByText('Chưa chọn file nào')).toBeInTheDocument()
+
+    await userEvent.upload(within(dialog).getByLabelText('Code (zip)'), zip())
+    expect(within(dialog).getByText('code.zip')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Chưa chọn file nào')).toBeNull()
   })
 
   it('keeps a function created before the upload failed, and the next submit uploads to it instead of creating again', async () => {
